@@ -31,7 +31,7 @@ class AdvisorProfileTest {
         ));
 
         assertThat(profile.name()).isEqualTo("Karla A. Turing");
-        assertThat(profile.contactInfomration()).isEqualTo("karla.turing@example.org");
+        assertThat(profile.contactInformation()).isEqualTo("karla.turing@example.org");
         assertThat(profile.fields())
                 .containsExactlyInAnyOrder(
                         new FieldOfStudy("Compilerbau"),

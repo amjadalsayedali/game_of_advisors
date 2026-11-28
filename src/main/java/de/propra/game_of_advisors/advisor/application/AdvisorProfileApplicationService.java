@@ -52,7 +52,7 @@ public final class AdvisorProfileApplicationService {
         return repository.findByOwnerId(ownerId)
                 .map(profile -> new AdvisorProfileData(
                         profile.name(),
-                        profile.contactInfomration(),
+                        profile.contactInformation(),
                         profile.fields().stream()
                                 .map(FieldOfStudy::name)
                                 .collect(Collectors.toSet())

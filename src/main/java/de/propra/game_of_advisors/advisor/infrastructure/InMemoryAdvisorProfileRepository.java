@@ -26,7 +26,7 @@ public final class InMemoryAdvisorProfileRepository implements AdvisorProfileRep
     @Override
     public void save(AdvisorProfile profile) {
         profiles.put(
-                profile.owenerId(),
+                profile.ownerId(),
                 profile
         );
     }

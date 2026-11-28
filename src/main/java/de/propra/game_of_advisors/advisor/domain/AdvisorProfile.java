@@ -7,33 +7,33 @@ import java.util.Set;
 
 public final class AdvisorProfile {
 
-    private final GitHubUserId owenerId;
+    private final GitHubUserId ownerId;
 
     private String name;
-    private String contactInfomration;
+    private String contactInformation;
     private Set<FieldOfStudy> fields;
 
     public AdvisorProfile(
-            GitHubUserId owenerId,
+            GitHubUserId ownerId,
             String name,
-            String contactInfomration,
+            String contactInformation,
             Set<FieldOfStudy> fields
     ) {
-        this.owenerId = owenerId;
+        this.ownerId = ownerId;
 
-        updateDetails(name, contactInfomration, fields);
+        updateDetails(name, contactInformation, fields);
     }
 
-    public GitHubUserId owenerId() {
-        return owenerId;
+    public GitHubUserId ownerId() {
+        return ownerId;
     }
 
     public String name() {
         return name;
     }
 
-    public String contactInfomration() {
-        return contactInfomration;
+    public String contactInformation() {
+        return contactInformation;
     }
 
     public Set<FieldOfStudy> fields() {
@@ -54,7 +54,7 @@ public final class AdvisorProfile {
                 validateFields(fields);
 
         this.name = validatedName;
-        this.contactInfomration = validatedContactInformation;
+        this.contactInformation = validatedContactInformation;
         this.fields = validatedFields;
     }
 
@@ -65,7 +65,7 @@ public final class AdvisorProfile {
     public void changeContactInformation(
             String contactInformation
     ) {
-        this.contactInfomration =
+        this.contactInformation =
                 validateContactInformation(contactInformation);
     }
 

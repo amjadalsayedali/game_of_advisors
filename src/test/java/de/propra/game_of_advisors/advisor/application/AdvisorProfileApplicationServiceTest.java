@@ -10,7 +10,6 @@ import java.util.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.junit.jupiter.api.Assertions.*;
 
 class AdvisorProfileApplicationServiceTest {
 
@@ -121,7 +120,7 @@ class AdvisorProfileApplicationServiceTest {
         assertThat(storedProfile.name())
                 .isEqualTo("Karla Turing");
 
-        assertThat(storedProfile.contactInfomration())
+        assertThat(storedProfile.contactInformation())
                 .isEqualTo("karla@example.org");
 
         assertThat(storedProfile.fields())
@@ -144,7 +143,7 @@ class AdvisorProfileApplicationServiceTest {
         @Override
         public void save(AdvisorProfile profile) {
             profiles.put(
-                    profile.owenerId(),
+                    profile.ownerId(),
                     profile
             );
         }

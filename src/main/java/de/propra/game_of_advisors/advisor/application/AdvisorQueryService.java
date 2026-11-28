@@ -18,7 +18,7 @@ public class AdvisorQueryService {
     public List<AdvisorSummary> findAll() {
         return repository.findAll().stream()
                 .map(profile -> new AdvisorSummary(
-                        profile.owenerId().value(),
+                        profile.ownerId().value(),
                         profile.name(),
                         profile.fields().stream()
                                 .map(FieldOfStudy::name)
@@ -34,9 +34,9 @@ public class AdvisorQueryService {
 
         return repository.findByOwnerId(new GitHubUserId(id))
                 .map(profile -> new AdvisorDetails(
-                        profile.owenerId().value(),
+                        profile.ownerId().value(),
                         profile.name(),
-                        profile.contactInfomration(),
+                        profile.contactInformation(),
                         profile.fields().stream()
                                 .map(FieldOfStudy::name)
                                 .toList(),

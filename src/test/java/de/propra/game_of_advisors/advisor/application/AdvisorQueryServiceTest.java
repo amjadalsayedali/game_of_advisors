@@ -138,7 +138,7 @@ class AdvisorQueryServiceTest {
         @Override
         public void save(AdvisorProfile profile) {
             profiles.put(
-                    profile.owenerId(),
+                    profile.ownerId(),
                     profile
             );
         }
