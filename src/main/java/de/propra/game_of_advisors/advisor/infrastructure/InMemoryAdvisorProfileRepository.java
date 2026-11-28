@@ -5,6 +5,7 @@ import de.propra.game_of_advisors.advisor.domain.AdvisorProfile;
 import de.propra.game_of_advisors.user.domain.GitHubUserId;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -15,6 +16,11 @@ public final class InMemoryAdvisorProfileRepository implements AdvisorProfileRep
     @Override
     public Optional<AdvisorProfile> findByOwnerId(GitHubUserId ownerId) {
         return Optional.ofNullable(profiles.get(ownerId));
+    }
+
+    @Override
+    public List<AdvisorProfile> findAll() {
+        return List.copyOf(profiles.values());
     }
 
     @Override

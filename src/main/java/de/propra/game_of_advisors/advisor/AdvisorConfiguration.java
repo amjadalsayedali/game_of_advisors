@@ -11,8 +11,8 @@ import org.springframework.context.annotation.Configuration;
 public class AdvisorConfiguration {
 
     @Bean
-    AdvisorQueryService advisorQueryService() {
-        return new AdvisorQueryService();
+    AdvisorQueryService advisorQueryService(AdvisorProfileRepository repository) {
+        return new AdvisorQueryService(repository);
     }
 
     @Bean

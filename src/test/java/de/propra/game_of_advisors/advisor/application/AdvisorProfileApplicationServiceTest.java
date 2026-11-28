@@ -6,10 +6,7 @@ import de.propra.game_of_advisors.user.domain.GitHubUserId;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
+import java.util.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.*;
@@ -94,6 +91,11 @@ class AdvisorProfileApplicationServiceTest {
         @Override
         public Optional<AdvisorProfile> findByOwnerId(GitHubUserId ownerId) {
             return Optional.ofNullable(profiles.get(ownerId));
+        }
+
+        @Override
+        public List<AdvisorProfile> findAll() {
+            return List.copyOf(profiles.values());
         }
 
         @Override
