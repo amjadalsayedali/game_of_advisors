@@ -2,7 +2,7 @@ package de.propra.game_of_advisors.advisor.domain;
 
 import de.propra.game_of_advisors.user.domain.GitHubUserId;
 
-import java.util.LinkedHashSet;
+import java.util.Objects;
 import java.util.Set;
 
 public final class AdvisorProfile {
@@ -21,9 +21,7 @@ public final class AdvisorProfile {
     ) {
         this.owenerId = owenerId;
 
-        changeName(name);
-        changeContactInformation(contactInfomration);
-        replaceFields(fields);
+        updateDetails(name, contactInfomration, fields);
     }
 
     public GitHubUserId owenerId() {
@@ -42,25 +40,72 @@ public final class AdvisorProfile {
         return Set.copyOf(fields);
     }
 
+    public void updateDetails(
+            String name,
+            String contactInformation,
+            Set<FieldOfStudy> fields
+    ) {
+        String validatedName = validateName(name);
 
-    public void changeName(String name) {
-        if(name == null || name.isBlank()) {
-            throw new IllegalArgumentException("Advisor name must not be blank");
-        }
-        this.name = name;
+        String validatedContactInformation =
+                validateContactInformation(contactInformation);
+
+        Set<FieldOfStudy> validatedFields =
+                validateFields(fields);
+
+        this.name = validatedName;
+        this.contactInfomration = validatedContactInformation;
+        this.fields = validatedFields;
     }
 
-    public void changeContactInformation(String contactInfomration) {
-        if (contactInfomration == null || contactInfomration.isBlank()) {
-            throw new IllegalArgumentException("Contact infomration must not be blank");
-        }
-        this.contactInfomration = contactInfomration.trim();
+    public void changeName(String name) {
+        this.name = validateName(name);
+    }
+
+    public void changeContactInformation(
+            String contactInformation
+    ) {
+        this.contactInfomration =
+                validateContactInformation(contactInformation);
     }
 
     public void replaceFields(Set<FieldOfStudy> fields) {
-        if (fields == null) {
-            throw new IllegalArgumentException("fields cannot be null");
+        this.fields = validateFields(fields);
+    }
+
+    private static String validateName(String name) {
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Advisor name must not be blank"
+            );
         }
-        this.fields = new LinkedHashSet<>(fields);
+
+        return name;
+    }
+
+    private static String validateContactInformation(
+            String contactInformation
+    ) {
+        if (contactInformation == null
+                || contactInformation.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Contact information must not be blank"
+            );
+        }
+
+        return contactInformation.trim();
+    }
+
+    private static Set<FieldOfStudy> validateFields(
+            Set<FieldOfStudy> fields
+    ) {
+        if (fields == null
+                || fields.stream().anyMatch(Objects::isNull)) {
+            throw new IllegalArgumentException(
+                    "Fields must not be null or contain null"
+            );
+        }
+
+        return Set.copyOf(fields);
     }
 }

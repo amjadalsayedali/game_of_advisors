@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import java.util.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AdvisorProfileApplicationServiceTest {
@@ -83,6 +84,48 @@ class AdvisorProfileApplicationServiceTest {
                         new FieldOfStudy("Compilerbau"),
                         new FieldOfStudy("Formale Methoden")
                 );
+    }
+
+    @Test
+    @DisplayName("does not partially update profile when input is invalid")
+    void test_03() {
+        GitHubUserId ownerId = new GitHubUserId(123L);
+
+        TestAdvisorProfileRepository repository =
+                new TestAdvisorProfileRepository();
+
+        repository.save(new AdvisorProfile(
+                ownerId,
+                "Karla Turing",
+                "karla@example.org",
+                Set.of(new FieldOfStudy("Compilerbau"))
+        ));
+
+        AdvisorProfileApplicationService service =
+                new AdvisorProfileApplicationService(repository);
+
+        UpdateAdvisorProfileCommand command =
+                new UpdateAdvisorProfileCommand(
+                        "Karla Müller",
+                        "",
+                        Set.of("Java")
+                );
+
+        assertThatThrownBy(() ->
+                service.updateProfile(ownerId, command)
+        ).isInstanceOf(IllegalArgumentException.class);
+
+        AdvisorProfile storedProfile =
+                repository.findByOwnerId(ownerId).orElseThrow();
+
+        assertThat(storedProfile.name())
+                .isEqualTo("Karla Turing");
+
+        assertThat(storedProfile.contactInfomration())
+                .isEqualTo("karla@example.org");
+
+        assertThat(storedProfile.fields())
+                .containsExactly(new FieldOfStudy("Compilerbau"));
     }
 
     private static class TestAdvisorProfileRepository implements AdvisorProfileRepository {

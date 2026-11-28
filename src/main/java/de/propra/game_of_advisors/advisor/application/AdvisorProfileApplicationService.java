@@ -31,11 +31,11 @@ public final class AdvisorProfileApplicationService {
         if (existingProfile.isPresent()) {
             profile = existingProfile.get();
 
-            profile.changeName(command.name());
-            profile.changeContactInformation(
-                    command.contactInformation()
+            profile.updateDetails(
+                    command.name(),
+                    command.contactInformation(),
+                    fields
             );
-            profile.replaceFields(fields);
         } else {
             profile = new AdvisorProfile(
                     ownerId,
