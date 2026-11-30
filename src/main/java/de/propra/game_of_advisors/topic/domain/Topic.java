@@ -25,6 +25,22 @@ public final class Topic {
         this.requiredCourses = Set.copyOf(requiredCourses);
     }
 
+    public Topic updateDetails(
+            TopicTitle title,
+            String description,
+            Set<FieldOfStudy> fields,
+            Set<Course> requiredCourses
+    ) {
+        return new Topic(
+                this.id,
+                this.advisorId,
+                title,
+                description,
+                fields,
+                requiredCourses
+        );
+    }
+
     public TopicId id() {
         return id;
     }

@@ -55,4 +55,40 @@ public class TopicManagementService {
 
         return id;
     }
+
+    public void updateTopic(
+            GitHubUserId advisorId,
+            TopicId topicId,
+            UpdateTopicCommand command
+    ) {
+        Topic existingTopic = topicRepository
+                .findById(topicId)
+                .orElseThrow(() ->
+                        new TopicNotFoundException(topicId)
+                );
+
+        if (!existingTopic.advisorId().equals(advisorId)) {
+            throw new TopicAccessDeniedException(topicId);
+        }
+
+        TopicTitle title = new TopicTitle(command.title());
+
+        Set<FieldOfStudy> fields = command.fields().stream()
+                .map(FieldOfStudy::new)
+                .collect(Collectors.toSet());
+
+        Set<Course> requiredCourses =
+                command.requiredCourses().stream()
+                        .map(Course::new)
+                        .collect(Collectors.toSet());
+
+        Topic updatedTopic = existingTopic.updateDetails(
+                title,
+                command.description(),
+                fields,
+                requiredCourses
+        );
+
+        topicRepository.save(updatedTopic);
+    }
 }

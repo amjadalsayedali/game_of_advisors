@@ -177,8 +177,160 @@ class TopicManagementServiceTest {
                 );
     }
 
-    // Helper method
+    @Test
+    @DisplayName("updates existing topic owned by advisor")
+    void test_05() {
+        // Arrange
+        TopicId topicId = createExistingTopic();
 
+        UpdateTopicCommand command = new UpdateTopicCommand(
+                "Neuer Titel",
+                "Neue Beschreibung",
+                Set.of("Java"),
+                Set.of("Datenbanken")
+        );
+
+        // Act
+        service.updateTopic(ADVISOR_ID, topicId, command);
+
+        // Assert
+        Topic stored = topicRepository.findById(topicId)
+                .orElseThrow();
+
+        assertThat(stored.id()).isEqualTo(topicId);
+
+        assertThat(stored.advisorId()).isEqualTo(ADVISOR_ID);
+
+        assertThat(stored.title())
+                .isEqualTo(new TopicTitle("Neuer Titel"));
+
+        assertThat(stored.description())
+                .isEqualTo("Neue Beschreibung");
+
+        assertThat(stored.fields())
+                .containsExactly(new FieldOfStudy("Java"));
+
+        assertThat(stored.requiredCourses())
+                .containsExactly(new Course("Datenbanken"));
+
+        assertThat(topicRepository.findAll()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("rejects update of topic owned by another advisor")
+    void test_06() {
+        // Arrange
+        TopicId topicId = createExistingTopic();
+
+        GitHubUserId otherAdvisorId = new GitHubUserId(456L);
+
+        advisorRepository.save(new AdvisorProfile(
+                otherAdvisorId,
+                "Ada Lovelace",
+                "ada@example.org",
+                Set.of()
+        ));
+
+        UpdateTopicCommand command = new UpdateTopicCommand(
+                "Manipulierter Titel",
+                "Manipulierte Beschreibung",
+                Set.of("Java"),
+                Set.of()
+        );
+
+        // Act & Assert
+        assertThatThrownBy(() ->
+                service.updateTopic(
+                        otherAdvisorId,
+                        topicId,
+                        command
+                )
+        ).isInstanceOf(TopicAccessDeniedException.class);
+
+        Topic stored = topicRepository.findById(topicId)
+                .orElseThrow();
+
+        assertThat(stored.title())
+                .isEqualTo(new TopicTitle("Alter Titel"));
+
+        assertThat(stored.description())
+                .isEqualTo("Alte Beschreibung");
+
+        assertThat(stored.fields())
+                .containsExactly(new FieldOfStudy("Compilerbau"));
+
+        assertThat(stored.requiredCourses())
+                .containsExactly(new Course("Compilerbau"));
+
+        assertThat(stored.advisorId()).isEqualTo(ADVISOR_ID);
+    }
+
+    @Test
+    @DisplayName("rejects update of unknown topic")
+    void test_07() {
+        // Arrange
+        createAdvisorProfile();
+
+        TopicId unknownId = new TopicId(999L);
+
+        UpdateTopicCommand command = new UpdateTopicCommand(
+                "Neuer Titel",
+                "",
+                Set.of(),
+                Set.of()
+        );
+
+        // Act & Assert
+        assertThatThrownBy(() ->
+                service.updateTopic(
+                        ADVISOR_ID,
+                        unknownId,
+                        command
+                )
+        ).isInstanceOf(TopicNotFoundException.class);
+
+        assertThat(topicRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("preserves topic when update is invalid")
+    void test_08() {
+        // Arrange
+        TopicId topicId = createExistingTopic();
+
+        UpdateTopicCommand command = new UpdateTopicCommand(
+                " ",
+                "Neue Beschreibung",
+                Set.of("Java"),
+                Set.of("Datenbanken")
+        );
+
+        // Act & Assert
+        assertThatThrownBy(() ->
+                service.updateTopic(
+                        ADVISOR_ID,
+                        topicId,
+                        command
+                )
+        ).isInstanceOf(IllegalArgumentException.class);
+
+        Topic stored = topicRepository.findById(topicId)
+                .orElseThrow();
+
+        assertThat(stored.title())
+                .isEqualTo(new TopicTitle("Alter Titel"));
+
+        assertThat(stored.description())
+                .isEqualTo("Alte Beschreibung");
+
+        assertThat(stored.fields())
+                .containsExactly(new FieldOfStudy("Compilerbau"));
+
+        assertThat(stored.requiredCourses())
+                .containsExactly(new Course("Compilerbau"));
+    }
+
+    // Helper method
     private void createAdvisorProfile() {
         advisorRepository.save(new AdvisorProfile(
                 ADVISOR_ID,
@@ -186,6 +338,21 @@ class TopicManagementServiceTest {
                 "karla@example.org",
                 Set.of()
         ));
+    }
+
+    // Helper method
+    private TopicId createExistingTopic() {
+        createAdvisorProfile();
+
+        return service.createTopic(
+                ADVISOR_ID,
+                new CreateTopicCommand(
+                        "Alter Titel",
+                        "Alte Beschreibung",
+                        Set.of("Compilerbau"),
+                        Set.of("Compilerbau")
+                )
+        );
     }
 
     // Fake Topic Repository
