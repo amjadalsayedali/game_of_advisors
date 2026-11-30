@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="de"
+      xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Thema erstellen</title>
+</head>
+
+<body>
+<main>
+
+    <h1>Abschlussarbeitsthema erstellen</h1>
+
+    <p>
+        <a th:href="@{/advisor/profile}">
+            Zurück zum eigenen Profil
+        </a>
+    </p>
+
+    <p th:if="${successMessage}"
+       th:text="${successMessage}"
+       role="status">
+    </p>
+
+    <form method="post"
+          th:action="@{/advisor/topics/new}"
+          th:object="${form}">
+
+        <div th:if="${#fields.hasAnyErrors()}"
+             role="alert">
+            <h2>Bitte überprüfe deine Eingaben</h2>
+
+            <ul>
+                <li th:each="error : ${#fields.allErrors()}"
+                    th:text="${error}">
+                </li>
+            </ul>
+        </div>
+
+        <div>
+            <label for="title">
+                Titel (Pflichtfeld)
+            </label>
+
+            <input id="title"
+                   type="text"
+                   th:field="*{title}"
+                   required>
+        </div>
+
+        <div>
+            <label for="description">
+                Beschreibung (optional)
+            </label>
+
+            <textarea id="description"
+                      th:field="*{description}"
+                      rows="8"
+                      aria-describedby="description-help">
+            </textarea>
+
+            <p id="description-help">
+                Die Beschreibung unterstützt Markdown.
+            </p>
+        </div>
+
+        <fieldset>
+            <legend>Fachgebiete</legend>
+
+            <div th:each="field : ${availableFields}">
+                <label>
+                    <input type="checkbox"
+                           th:field="*{fields}"
+                           th:value="${field}">
+                    <span th:text="${field}"></span>
+                </label>
+            </div>
+        </fieldset>
+
+        <fieldset>
+            <legend>Vorausgesetzte Lehrveranstaltungen</legend>
+
+            <div th:each="course : ${availableCourses}">
+                <label>
+                    <input type="checkbox"
+                           th:field="*{requiredCourses}"
+                           th:value="${course}">
+                    <span th:text="${course}"></span>
+                </label>
+            </div>
+        </fieldset>
+
+        <button type="submit">
+            Thema erstellen
+        </button>
+
+    </form>
+
+</main>
+</body>
+</html>
