@@ -1,32 +1,35 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="de"
+      xmlns:th="http://www.thymeleaf.org">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title th:text="${advisor.name}">Advisor</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title th:text="${advisor.name}">Advisor</title>
 </head>
-<body>
-  <header>
-    <h1>Game of Advisors</h1>
 
-    <nav aria-label="Hauptnavigation">
-      <ul>
-        <li>
-          <a href="/advisors">Betreuer:innen</a>
-        </li>
-        <li>
-          <a href="/topics">Themen</a>
-        </li>
-        <li>
-          <a href="/matching">Matching</a>
-        </li>
-      </ul>
-    </nav>
-  </header>
+<body>
+
+<header>
+  <h1>Game of Advisors</h1>
+
+  <nav aria-label="Hauptnavigation">
+    <ul>
+      <li>
+        <a th:href="@{/advisors}">Betreuer:innen</a>
+      </li>
+      <li>
+        <a th:href="@{/topics}">Themen</a>
+      </li>
+      <li>
+        <a th:href="@{/matching}">Matching</a>
+      </li>
+    </ul>
+  </nav>
+</header>
 
 <main>
   <p>
-    <a href="/advisors"><- Zurück zur Suche</a>
+    <a th:href="@{/advisors}">← Zurück zur Suche</a>
   </p>
 
   <h2 th:text="${advisor.name}">Name</h2>
@@ -34,14 +37,21 @@
   <section aria-labelledby="fields-heading">
     <h3 id="fields-heading">Fachgebiete</h3>
 
-    <ul>
+    <p th:if="${advisor.fields.isEmpty()}">
+      Keine Fachgebiete angegeben.
+    </p>
+
+    <ul th:unless="${advisor.fields.isEmpty()}">
       <li th:each="field : ${advisor.fields}"
-          th:text="${field}">Fachgebiet</li>
+          th:text="${field}">
+        Fachgebiet
+      </li>
     </ul>
   </section>
 
   <section aria-labelledby="contact-heading">
     <h3 id="contact-heading">Kontakt</h3>
+
     <p>
       E-Mail:
       <a th:href="'mailto:' + ${advisor.email}"
@@ -52,40 +62,92 @@
   </section>
 
   <section aria-labelledby="files-heading">
-    <h3 id="files-heading">Datein</h3>
+    <h3 id="files-heading">Dateien</h3>
 
-    <p th:if="${advisor.files.isEmpty()}">Keine Dateien vorhanden.</p>
+    <p th:if="${advisor.files.isEmpty()}">
+      Keine Dateien vorhanden.
+    </p>
+
     <article th:each="file : ${advisor.files}">
       <h4 th:text="${file.title}">Dateititel</h4>
-      <p th:if="${file.description != null}" th:text="${file.description}">Beschreibung></p>
-      <p>Dateityp:<span th:text="${file.type()}">Dateityp</span></p>
-      <p>Hochgeladen von:<span th:text="${file.uploadedBy}">Name</span></p>
-      <p>Hochgeladen am:<span th:text="${file.uploadedAt()}">Datum</span></p>
-      <a th:if="${file.type == 'Markdown'}" th:href="@{files/{id}(id=${file.id})}">Ansehen</a>
-      <a th:if="${file.type == 'PDF' or file.type == 'ZIP'}" th:href="@{files/{id}/download(id=${file.id})}">Herunterladen</a>
+
+      <p th:if="${file.description != null}"
+         th:text="${file.description}">
+        Beschreibung
+      </p>
+
+      <p>
+        Dateityp:
+        <span th:text="${file.type}">Dateityp</span>
+      </p>
+
+      <p>
+        Hochgeladen von:
+        <span th:text="${file.uploadedBy}">Name</span>
+      </p>
+
+      <p>
+        Hochgeladen am:
+        <span th:text="${file.uploadedAt}">Datum</span>
+      </p>
+
+      <a th:if="${file.type == 'Markdown'}"
+         th:href="@{/files/{id}(id=${file.id})}"
+         th:aria-label="|Datei ${file.title} ansehen|">
+        Ansehen
+      </a>
+
+      <a th:if="${file.type == 'PDF' or file.type == 'ZIP'}"
+         th:href="@{/files/{id}/download(id=${file.id})}"
+         th:aria-label="|Datei ${file.title} herunterladen|">
+        Herunterladen
+      </a>
     </article>
   </section>
 
   <section aria-labelledby="topics-heading">
     <h3 id="topics-heading">Mögliche Themen</h3>
-    <p th:if="${advisor.topics.isEmpty()}">Keine Themenvorschläge vorhanden.</p>
+
+    <p th:if="${advisor.topics.isEmpty()}">
+      Keine Themenvorschläge vorhanden.
+    </p>
+
     <article th:each="topic : ${advisor.topics}">
       <h4 th:text="${topic.title}">Thema</h4>
-      <p>
-      Fachgebiete:
-        <span th:text="${#strings.listJoin(topic.fields, ', ')}">Fachgebiete</span>
+
+      <p th:unless="${topic.fields.isEmpty()}">
+        Fachgebiete:
+        <span th:text="${#strings.listJoin(topic.fields, ', ')}">
+                    Fachgebiete
+                </span>
       </p>
-      <div th:if="${!topic.requiredCourses.isEmpty()}">
+
+      <p th:if="${topic.fields.isEmpty()}">
+        Keine Fachgebiete angegeben.
+      </p>
+
+      <div th:unless="${topic.requiredCourses.isEmpty()}">
         <p>Vorausgesetzte Veranstaltungen:</p>
+
         <ul>
           <li th:each="course : ${topic.requiredCourses}"
-              th:text="${course}">Veranstaltungen</li>
+              th:text="${course}">
+            Veranstaltung
+          </li>
         </ul>
       </div>
-      <p th:if="${topic.requiredCourses.isEmpty()}">Keine vorausgesetzten Veranstaltungen.</p>
-      <a th:href="@{/topics/{id}(id=${topic.id})}">Thema ansehen</a>
+
+      <p th:if="${topic.requiredCourses.isEmpty()}">
+        Keine vorausgesetzten Veranstaltungen.
+      </p>
+
+      <a th:href="@{/topics/{id}(id=${topic.id})}"
+         th:aria-label="|Thema ${topic.title} ansehen|">
+        Thema ansehen
+      </a>
     </article>
   </section>
 </main>
+
 </body>
 </html>
