@@ -1,67 +1,94 @@
 package de.propra.game_of_advisors.topic.application;
 
+import de.propra.game_of_advisors.advisor.application.AdvisorProfileRepository;
+import de.propra.game_of_advisors.advisor.domain.FieldOfStudy;
+import de.propra.game_of_advisors.topic.domain.Course;
+import de.propra.game_of_advisors.topic.domain.Topic;
+import de.propra.game_of_advisors.topic.domain.TopicId;
 
 import java.util.List;
 import java.util.Optional;
 
-public class TopicQueryService {
+public final class TopicQueryService {
+
+    private final TopicRepository topicRepository;
+    private final AdvisorProfileRepository advisorProfileRepository;
+
+    public TopicQueryService(
+            TopicRepository topicRepository,
+            AdvisorProfileRepository advisorProfileRepository
+    ) {
+        this.topicRepository = topicRepository;
+        this.advisorProfileRepository = advisorProfileRepository;
+    }
+
     public List<TopicSummary> findAll() {
-        return List.of(
-                new TopicSummary(
-                        1L,
-                        "Entwicklung eines Parsergenerators in Rust",
-                        "Karla Turing",
-                        List.of("Compilerbau", "Rust"),
-                        List.of("Compilerbau")
-                ),
-                new TopicSummary(
-                        2L,
-                        "Verifikation verteilter Systeme",
-                        "Ada Lovelace",
-                        List.of("Formale Methoden"),
-                        List.of()
-                )
-        );
+        return topicRepository.findAll().stream()
+                .map(this::toSummary)
+                .toList();
     }
 
     public Optional<TopicDetails> findById(long id) {
-        return switch ((int) id){
-            case 1 -> Optional.of(new TopicDetails(
-                    1L,
-                    "Entwicklung eines Parsergenerators in Rust",
-                    """
-                            In dieser Abschlussarbeit soll ein Parsergenerator in Rust entwickelt werden.
-                            """,
-                    "Karla Turing",
-                    1L,
-                    List.of("Compilerbau", "Rust"),
-                    List.of("Compilerbau")
-            ));
-            case 2 -> Optional.of(new TopicDetails(
-                    2L,
-                    "Verifikation verteilter Systeme",
-                    """
-                            Untersuchung und Verifikation verteilter Systeme mit formalen Methoden
-                            """,
-                    "Ada Lovelace",
-                    2L,
-                    List.of("Formale Methoden"),
-                    List.of()
-            ));
-            default -> Optional.empty();
-        };
+        if (id <= 0) {
+            return Optional.empty();
+        }
+
+        return topicRepository.findById(new TopicId(id))
+                .map(this::toDetails);
     }
 
-    public List<TopicSummary> findByFields(List<String> fields) {
-        if(fields.isEmpty()) {
+    public List<TopicSummary> findByFields(
+            List<String> fields
+    ) {
+        if (fields.isEmpty()) {
             return findAll();
         }
 
-        return findAll().stream()
-                .filter(topic ->
-                        topic.fields().stream()
-                                .anyMatch(fields::contains)
-                )
+        return topicRepository.findAll().stream()
+                .filter(topic -> topic.fields().stream()
+                        .map(FieldOfStudy::name)
+                        .anyMatch(fields::contains))
+                .map(this::toSummary)
                 .toList();
+    }
+
+    private TopicSummary toSummary(Topic topic) {
+        return new TopicSummary(
+                topic.id().value(),
+                topic.title().value(),
+                findAdvisorName(topic),
+                topic.fields().stream()
+                        .map(FieldOfStudy::name)
+                        .toList(),
+                topic.requiredCourses().stream()
+                        .map(Course::name)
+                        .toList()
+        );
+    }
+
+    private TopicDetails toDetails(Topic topic) {
+        return new TopicDetails(
+                topic.id().value(),
+                topic.title().value(),
+                topic.description(),
+                findAdvisorName(topic),
+                topic.advisorId().value(),
+                topic.fields().stream()
+                        .map(FieldOfStudy::name)
+                        .toList(),
+                topic.requiredCourses().stream()
+                        .map(Course::name)
+                        .toList()
+        );
+    }
+
+    private String findAdvisorName(Topic topic) {
+        return advisorProfileRepository
+                .findByOwnerId(topic.advisorId())
+                .orElseThrow(() -> new IllegalStateException(
+                        "Missing advisor profile for topic: "
+                                + topic.id().value()
+                ))
+                .name();
     }
 }

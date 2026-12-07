@@ -12,8 +12,14 @@ import org.springframework.context.annotation.Configuration;
 public class TopicConfiguration {
 
     @Bean
-    TopicQueryService topicQueryService() {
-        return new TopicQueryService();
+    TopicQueryService topicQueryService(
+            TopicRepository topicRepository,
+            AdvisorProfileRepository advisorProfileRepository
+    ) {
+        return new TopicQueryService(
+                topicRepository,
+                advisorProfileRepository
+        );
     }
 
     @Bean
