@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="de"
+      xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Meine Abschlussarbeitsthemen</title>
+</head>
+<body>
+
+<main>
+    <h1>Meine Abschlussarbeitsthemen</h1>
+
+    <p>
+        <a th:href="@{/advisor/profile}">
+            Zurück zum eigenen Profil
+        </a>
+    </p>
+
+    <p th:if="${successMessage}"
+       th:text="${successMessage}"
+       role="status">
+    </p>
+
+    <p>
+        <a th:href="@{/advisor/topics/new}">
+            Neues Abschlussarbeitsthema erstellen
+        </a>
+    </p>
+
+    <p th:if="${topics.isEmpty()}">
+        Du hast noch keine Abschlussarbeitsthemen erstellt.
+    </p>
+
+    <ul th:unless="${topics.isEmpty()}">
+        <li th:each="topic : ${topics}">
+            <h2 th:text="${topic.title}"></h2>
+
+            <a th:href="@{/advisor/topics/{id}/edit(id=${topic.id})}"
+               th:aria-label="|Thema ${topic.title} bearbeiten|">
+                Bearbeiten
+            </a>
+        </li>
+    </ul>
+
+</main>
+
+</body>
+</html>

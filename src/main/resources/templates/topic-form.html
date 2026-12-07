@@ -3,17 +3,23 @@
       xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="UTF-8">
-    <title>Thema erstellen</title>
+    <title th:text="${editing
+        ? 'Thema bearbeiten'
+        : 'Thema erstellen'}">
+    </title>
 </head>
 
 <body>
 <main>
 
-    <h1>Abschlussarbeitsthema erstellen</h1>
+    <h1 th:text="${editing
+        ? 'Abschlussarbeitsthema bearbeiten'
+        : 'Abschlussarbeitsthema erstellen'}">
+    </h1>
 
     <p>
-        <a th:href="@{/advisor/profile}">
-            Zurück zum eigenen Profil
+        <a th:href="@{/advisor/topics}">
+            Zurück zu meinen Themen
         </a>
     </p>
 
@@ -23,7 +29,9 @@
     </p>
 
     <form method="post"
-          th:action="@{/advisor/topics/new}"
+          th:action="${editing}
+          ? @{/advisor/topics/{id}/edit(id=${topicId})}
+          : @{/advisor/topics/new}"
           th:object="${form}">
 
         <div th:if="${#fields.hasAnyErrors()}"
@@ -90,8 +98,10 @@
             </div>
         </fieldset>
 
-        <button type="submit">
-            Thema erstellen
+        <button type="submit"
+                th:text="${editing
+            ? 'Änderungen speichern'
+            : 'Thema erstellen'}">
         </button>
 
     </form>

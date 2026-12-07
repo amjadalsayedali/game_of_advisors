@@ -330,6 +330,77 @@ class TopicManagementServiceTest {
                 .containsExactly(new Course("Compilerbau"));
     }
 
+    @Test
+    @DisplayName("returns only topics owned by advisor")
+    void test_09() {
+        // Arrange
+        TopicId ownTopicId = createExistingTopic();
+
+        GitHubUserId otherAdvisorId = new GitHubUserId(456L);
+
+        advisorRepository.save(new AdvisorProfile(
+                otherAdvisorId,
+                "Ada Lovelace",
+                "ada@example.org",
+                Set.of()
+        ));
+
+        service.createTopic(
+                otherAdvisorId,
+                new CreateTopicCommand(
+                        "Fremdes Thema",
+                        "",
+                        Set.of(),
+                        Set.of()
+                )
+        );
+
+        // Act
+        List<OwnTopicSummary> result =
+                service.findOwnTopics(ADVISOR_ID);
+
+        // Assert
+        assertThat(result)
+                .containsExactly(new OwnTopicSummary(
+                        ownTopicId.value(),
+                        "Alter Titel"
+                ));
+    }
+
+    @Test
+    @DisplayName("loads owned topic for editing")
+    void test_10() {
+        TopicId topicId = createExistingTopic();
+
+        TopicEditData result = service.findTopicForEditing(
+                ADVISOR_ID,
+                topicId
+        );
+
+        assertThat(result).isEqualTo(new TopicEditData(
+                topicId.value(),
+                "Alter Titel",
+                "Alte Beschreibung",
+                Set.of("Compilerbau"),
+                Set.of("Compilerbau")
+        ));
+    }
+
+    @Test
+    @DisplayName("rejects loading foreign topic for editing")
+    void test_11() {
+        TopicId topicId = createExistingTopic();
+
+        GitHubUserId otherAdvisorId = new GitHubUserId(456L);
+
+        assertThatThrownBy(() ->
+                service.findTopicForEditing(
+                        otherAdvisorId,
+                        topicId
+                )
+        ).isInstanceOf(TopicAccessDeniedException.class);
+    }
+
     // Helper method
     private void createAdvisorProfile() {
         advisorRepository.save(new AdvisorProfile(

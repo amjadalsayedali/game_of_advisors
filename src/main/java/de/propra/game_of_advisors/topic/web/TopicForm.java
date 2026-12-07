@@ -5,7 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import java.util.ArrayList;
 import java.util.List;
 
-public class CreateTopicForm {
+public class TopicForm {
 
     @NotBlank(message = "Bitte gib einen Titel ein.")
     private String title = "";
