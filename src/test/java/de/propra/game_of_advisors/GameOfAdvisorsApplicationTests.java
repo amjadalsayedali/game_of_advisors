@@ -11,6 +11,8 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(properties = {
@@ -40,5 +42,28 @@ class GameOfAdvisorsApplicationTests {
         );
 
         assertThat(result).isEqualTo(1);
+    }
+
+    @Test
+    void initialDatabaseSchemaIsAvailable() {
+        List<String> tables = jdbcTemplate.queryForList(
+                """
+                SELECT table_name
+                FROM information_schema.tables
+                WHERE table_schema = 'public'
+                """,
+                String.class
+        );
+
+        assertThat(tables).contains(
+                "users",
+                "user_roles",
+                "advisor_profiles",
+                "advisor_fields",
+                "topics",
+                "topic_fields",
+                "topic_courses",
+                "flyway_schema_history"
+        );
     }
 }
