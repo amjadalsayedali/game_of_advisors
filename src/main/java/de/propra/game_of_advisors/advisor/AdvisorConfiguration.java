@@ -3,10 +3,13 @@ package de.propra.game_of_advisors.advisor;
 import de.propra.game_of_advisors.advisor.application.AdvisorProfileApplicationService;
 import de.propra.game_of_advisors.advisor.application.AdvisorProfileRepository;
 import de.propra.game_of_advisors.advisor.application.AdvisorQueryService;
-import de.propra.game_of_advisors.advisor.infrastructure.InMemoryAdvisorProfileRepository;
+import de.propra.game_of_advisors.advisor.infrastructure.JdbcAdvisorProfileRepository;
 import de.propra.game_of_advisors.topic.application.TopicRepository;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.data.jdbc.core.JdbcAggregateTemplate;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
 
 @Configuration
 public class AdvisorConfiguration {
@@ -23,8 +26,16 @@ public class AdvisorConfiguration {
     }
 
     @Bean
-    AdvisorProfileRepository advisorProfileRepository() {
-        return new InMemoryAdvisorProfileRepository();
+    AdvisorProfileRepository advisorProfileRepository(
+            JdbcAggregateTemplate aggregateTemplate,
+            JdbcTemplate jdbcTemplate,
+            PlatformTransactionManager transactionManager
+    ) {
+        return new JdbcAdvisorProfileRepository(
+                aggregateTemplate,
+                jdbcTemplate,
+                transactionManager
+        );
     }
 
     @Bean
