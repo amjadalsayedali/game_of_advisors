@@ -2,12 +2,13 @@ package de.propra.game_of_advisors.topic.infrastructure;
 
 import de.propra.game_of_advisors.advisor.domain.FieldOfStudy;
 import de.propra.game_of_advisors.topic.application.TopicRepository;
+import de.propra.game_of_advisors.topic.application.TopicVersionConflictException;
 import de.propra.game_of_advisors.topic.domain.Course;
 import de.propra.game_of_advisors.topic.domain.Topic;
 import de.propra.game_of_advisors.topic.domain.TopicId;
 import de.propra.game_of_advisors.topic.domain.TopicTitle;
 import de.propra.game_of_advisors.user.domain.GitHubUserId;
-
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.jdbc.core.JdbcAggregateTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -50,32 +51,52 @@ public final class JdbcTopicRepository implements TopicRepository {
     public void save(Topic topic) {
         TopicRow row = toRow(topic);
 
-        transactionTemplate.executeWithoutResult(status -> {
+        try {
+            transactionTemplate.executeWithoutResult(status -> {
 
-            List<Long> existingOwners = jdbcTemplate.queryForList(
-                    """
-                    SELECT advisor_id
-                    FROM topics
-                    WHERE id = ?
-                    FOR UPDATE
-                    """,
-                    Long.class,
-                    row.id()
-            );
-
-            if (existingOwners.isEmpty()) {
-                aggregateTemplate.insert(row);
-                return;
-            }
-
-            if (!existingOwners.getFirst().equals(row.advisorId())) {
-                throw new IllegalStateException(
-                        "Cannot change owner of topic: " + row.id()
+                List<Long> existingOwners = jdbcTemplate.queryForList(
+                        """
+                        SELECT advisor_id
+                        FROM topics
+                        WHERE id = ?
+                        FOR UPDATE
+                        """,
+                        Long.class,
+                        row.id()
                 );
-            }
 
-            aggregateTemplate.update(row);
-        });
+                if (existingOwners.isEmpty()) {
+                    if (row.version() != 0L) {
+                        throw new TopicVersionConflictException(
+                                topic.id()
+                        );
+                    }
+
+                    aggregateTemplate.insert(row);
+                    return;
+                }
+
+                if (!existingOwners.getFirst().equals(row.advisorId())) {
+                    throw new IllegalStateException(
+                            "Cannot change owner of topic: " + row.id()
+                    );
+                }
+
+                if (row.version() == 0L) {
+                    throw new TopicVersionConflictException(
+                            topic.id()
+                    );
+                }
+
+                aggregateTemplate.update(row);
+            });
+
+        } catch (OptimisticLockingFailureException exception) {
+            throw new TopicVersionConflictException(
+                    topic.id(),
+                    exception
+            );
+        }
     }
 
     @Override
@@ -116,7 +137,8 @@ public final class JdbcTopicRepository implements TopicRepository {
                 topic.title().value(),
                 topic.description(),
                 fields,
-                requiredCourses
+                requiredCourses,
+                topic.version()
         );
     }
 
@@ -139,7 +161,8 @@ public final class JdbcTopicRepository implements TopicRepository {
                 new TopicTitle(row.title()),
                 row.description(),
                 fields,
-                requiredCourses
+                requiredCourses,
+                row.version()
         );
     }
 }

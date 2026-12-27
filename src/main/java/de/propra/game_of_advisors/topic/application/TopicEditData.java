@@ -7,6 +7,7 @@ public record TopicEditData(
         String title,
         String description,
         Set<String> fields,
-        Set<String> requiredCourses
+        Set<String> requiredCourses,
+        long version
 ) {
 }

@@ -1,3 +1,4 @@
+
 package de.propra.game_of_advisors.topic.application;
 
 import de.propra.game_of_advisors.advisor.application.AdvisorProfileNotFoundException;
@@ -82,6 +83,8 @@ class TopicManagementServiceTest {
 
         assertThat(stored.requiredCourses())
                 .containsExactly(new Course("Compilerbau"));
+
+        assertThat(stored.version()).isEqualTo(1L);
     }
 
     @Test
@@ -183,11 +186,16 @@ class TopicManagementServiceTest {
         // Arrange
         TopicId topicId = createExistingTopic();
 
+        long expectedVersion = topicRepository.findById(topicId)
+                .orElseThrow()
+                .version();
+
         UpdateTopicCommand command = new UpdateTopicCommand(
                 "Neuer Titel",
                 "Neue Beschreibung",
                 Set.of("Java"),
-                Set.of("Datenbanken")
+                Set.of("Datenbanken"),
+                expectedVersion
         );
 
         // Act
@@ -213,6 +221,9 @@ class TopicManagementServiceTest {
         assertThat(stored.requiredCourses())
                 .containsExactly(new Course("Datenbanken"));
 
+        assertThat(stored.version())
+                .isEqualTo(expectedVersion + 1);
+
         assertThat(topicRepository.findAll()).hasSize(1);
     }
 
@@ -235,7 +246,8 @@ class TopicManagementServiceTest {
                 "Manipulierter Titel",
                 "Manipulierte Beschreibung",
                 Set.of("Java"),
-                Set.of()
+                Set.of(),
+                1L
         );
 
         // Act & Assert
@@ -263,6 +275,8 @@ class TopicManagementServiceTest {
                 .containsExactly(new Course("Compilerbau"));
 
         assertThat(stored.advisorId()).isEqualTo(ADVISOR_ID);
+
+        assertThat(stored.version()).isEqualTo(1L);
     }
 
     @Test
@@ -277,7 +291,8 @@ class TopicManagementServiceTest {
                 "Neuer Titel",
                 "",
                 Set.of(),
-                Set.of()
+                Set.of(),
+                1L
         );
 
         // Act & Assert
@@ -302,7 +317,8 @@ class TopicManagementServiceTest {
                 " ",
                 "Neue Beschreibung",
                 Set.of("Java"),
-                Set.of("Datenbanken")
+                Set.of("Datenbanken"),
+                1L
         );
 
         // Act & Assert
@@ -328,6 +344,8 @@ class TopicManagementServiceTest {
 
         assertThat(stored.requiredCourses())
                 .containsExactly(new Course("Compilerbau"));
+
+        assertThat(stored.version()).isEqualTo(1L);
     }
 
     @Test
@@ -368,21 +386,25 @@ class TopicManagementServiceTest {
     }
 
     @Test
-    @DisplayName("loads owned topic for editing")
+    @DisplayName("loads owned topic with version for editing")
     void test_10() {
+        // Arrange
         TopicId topicId = createExistingTopic();
 
+        // Act
         TopicEditData result = service.findTopicForEditing(
                 ADVISOR_ID,
                 topicId
         );
 
+        // Assert
         assertThat(result).isEqualTo(new TopicEditData(
                 topicId.value(),
                 "Alter Titel",
                 "Alte Beschreibung",
                 Set.of("Compilerbau"),
-                Set.of("Compilerbau")
+                Set.of("Compilerbau"),
+                1L
         ));
     }
 
@@ -401,7 +423,114 @@ class TopicManagementServiceTest {
         ).isInstanceOf(TopicAccessDeniedException.class);
     }
 
-    // Helper method
+    @Test
+    @DisplayName("rejects updates based on stale form versions")
+    void test_12() {
+        // Arrange
+        TopicId topicId = createExistingTopic();
+
+        Topic original = topicRepository.findById(topicId)
+                .orElseThrow();
+
+        long expectedVersion = original.version();
+
+        service.updateTopic(
+                ADVISOR_ID,
+                topicId,
+                new UpdateTopicCommand(
+                        "Erste Änderung",
+                        "Erste Beschreibung",
+                        Set.of("Java"),
+                        Set.of("Datenbanken"),
+                        expectedVersion
+                )
+        );
+
+        // Act & Assert
+        assertThatThrownBy(() ->
+                service.updateTopic(
+                        ADVISOR_ID,
+                        topicId,
+                        new UpdateTopicCommand(
+                                "Veraltete Änderung",
+                                "Veraltete Beschreibung",
+                                Set.of("Rust"),
+                                Set.of(),
+                                expectedVersion
+                        )
+                )
+        ).isInstanceOf(TopicVersionConflictException.class);
+
+        Topic stored = topicRepository.findById(topicId)
+                .orElseThrow();
+
+        assertThat(stored.title())
+                .isEqualTo(new TopicTitle("Erste Änderung"));
+
+        assertThat(stored.description())
+                .isEqualTo("Erste Beschreibung");
+
+        assertThat(stored.fields())
+                .containsExactly(new FieldOfStudy("Java"));
+
+        assertThat(stored.requiredCourses())
+                .containsExactly(new Course("Datenbanken"));
+
+        assertThat(stored.version())
+                .isEqualTo(expectedVersion + 1);
+    }
+
+    @Test
+    @DisplayName("allows subsequent update with current version")
+    void test_13() {
+        // Arrange
+        TopicId topicId = createExistingTopic();
+
+        service.updateTopic(
+                ADVISOR_ID,
+                topicId,
+                new UpdateTopicCommand(
+                        "Erste Änderung",
+                        "",
+                        Set.of(),
+                        Set.of(),
+                        1L
+                )
+        );
+
+        TopicEditData current = service.findTopicForEditing(
+                ADVISOR_ID,
+                topicId
+        );
+
+        // Act
+        service.updateTopic(
+                ADVISOR_ID,
+                topicId,
+                new UpdateTopicCommand(
+                        "Zweite Änderung",
+                        "",
+                        Set.of("Rust"),
+                        Set.of(),
+                        current.version()
+                )
+        );
+
+        // Assert
+        Topic stored = topicRepository.findById(topicId)
+                .orElseThrow();
+
+        assertThat(stored.title())
+                .isEqualTo(new TopicTitle("Zweite Änderung"));
+
+        assertThat(stored.version()).isEqualTo(3L);
+
+        assertThat(stored.fields())
+                .containsExactly(new FieldOfStudy("Rust"));
+    }
+
+    // Helper methods
+
     private void createAdvisorProfile() {
         advisorRepository.save(new AdvisorProfile(
                 ADVISOR_ID,
@@ -411,7 +540,6 @@ class TopicManagementServiceTest {
         ));
     }
 
-    // Helper method
     private TopicId createExistingTopic() {
         createAdvisorProfile();
 
@@ -443,7 +571,32 @@ class TopicManagementServiceTest {
 
         @Override
         public void save(Topic topic) {
-            topics.put(topic.id(), topic);
+            topics.compute(topic.id(), (id, existing) -> {
+
+                long currentVersion =
+                        existing == null ? 0L : existing.version();
+
+                if (existing != null
+                        && !existing.advisorId().equals(topic.advisorId())) {
+                    throw new IllegalStateException(
+                            "Cannot change owner of topic: " + id.value()
+                    );
+                }
+
+                if (topic.version() != currentVersion) {
+                    throw new TopicVersionConflictException(id);
+                }
+
+                return new Topic(
+                        topic.id(),
+                        topic.advisorId(),
+                        topic.title(),
+                        topic.description(),
+                        topic.fields(),
+                        topic.requiredCourses(),
+                        currentVersion + 1
+                );
+            });
         }
 
         @Override

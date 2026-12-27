@@ -1,3 +1,4 @@
+
 package de.propra.game_of_advisors.topic.web;
 
 import de.propra.game_of_advisors.SecurityConfig;
@@ -9,6 +10,8 @@ import de.propra.game_of_advisors.user.domain.GitHubUserId;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -156,16 +159,6 @@ class TopicManagementControllerTest {
                 .andExpect(model().attributeHasErrors("form"));
     }
 
-    private RequestPostProcessor advisorLogin() {
-        return oauth2Login()
-                .attributes(attributes ->
-                        attributes.put("id", ADVISOR_ID.value())
-                )
-                .authorities(
-                        new SimpleGrantedAuthority("ROLE_ADVISOR")
-                );
-    }
-
     @Test
     @DisplayName("displays own topics")
     void test_07() throws Exception {
@@ -186,8 +179,9 @@ class TopicManagementControllerTest {
     }
 
     @Test
-    @DisplayName("displays prefilled topic edit form")
+    @DisplayName("displays prefilled topic edit form with version")
     void test_08() throws Exception {
+        // Arrange
         when(topicManagementService.findTopicForEditing(
                 ADVISOR_ID,
                 new TopicId(1L)
@@ -196,9 +190,11 @@ class TopicManagementControllerTest {
                 "Alter Titel",
                 "Alte Beschreibung",
                 Set.of("Compilerbau"),
-                Set.of()
+                Set.of(),
+                3L
         ));
 
+        // Act & Assert
         mockMvc.perform(
                         get("/advisor/topics/1/edit")
                                 .with(advisorLogin())
@@ -207,14 +203,25 @@ class TopicManagementControllerTest {
                 .andExpect(view().name("topic-form"))
                 .andExpect(model().attribute("editing", true))
                 .andExpect(model().attribute("topicId", 1L))
-                .andExpect(model().attribute("form",
-                        hasProperty("title", is("Alter Titel"))))
-                .andExpect(model().attribute("form",
-                        hasProperty("description", is("Alte Beschreibung"))));
+                .andExpect(model().attribute(
+                        "form",
+                        hasProperty("title", is("Alter Titel"))
+                ))
+                .andExpect(model().attribute(
+                        "form",
+                        hasProperty(
+                                "description",
+                                is("Alte Beschreibung")
+                        )
+                ))
+                .andExpect(model().attribute(
+                        "form",
+                        hasProperty("version", is(3L))
+                ));
     }
 
     @Test
-    @DisplayName("updates owned topic")
+    @DisplayName("updates owned topic with expected version")
     void test_09() throws Exception {
         mockMvc.perform(
                         post("/advisor/topics/1/edit")
@@ -224,6 +231,7 @@ class TopicManagementControllerTest {
                                 .param("description", "Neue Beschreibung")
                                 .param("fields", "Java")
                                 .param("requiredCourses", "Datenbanken")
+                                .param("version", "3")
                 )
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/advisor/topics"))
@@ -236,7 +244,8 @@ class TopicManagementControllerTest {
                         "Neuer Titel",
                         "Neue Beschreibung",
                         Set.of("Java"),
-                        Set.of("Datenbanken")
+                        Set.of("Datenbanken"),
+                        3L
                 )
         );
     }
@@ -257,6 +266,7 @@ class TopicManagementControllerTest {
                                 .with(advisorLogin())
                                 .with(csrf())
                                 .param("title", "Manipulierter Titel")
+                                .param("version", "1")
                 )
                 .andExpect(status().isForbidden());
     }
@@ -314,13 +324,7 @@ class TopicManagementControllerTest {
         when(topicManagementService.findTopicForEditing(
                 ADVISOR_ID,
                 topicId
-        )).thenReturn(new TopicEditData(
-                1L,
-                "Alter Titel",
-                "Alte Beschreibung",
-                Set.of("Compilerbau"),
-                Set.of()
-        ));
+        )).thenReturn(existingTopic());
 
         // Act & Assert
         mockMvc.perform(
@@ -330,6 +334,7 @@ class TopicManagementControllerTest {
                                 .param("title", " ")
                                 .param("description", "Neue Beschreibung")
                                 .param("fields", "Java")
+                                .param("version", "1")
                 )
                 .andExpect(status().isOk())
                 .andExpect(view().name("topic-form"))
@@ -345,6 +350,10 @@ class TopicManagementControllerTest {
                                 "description",
                                 is("Neue Beschreibung")
                         )
+                ))
+                .andExpect(model().attribute(
+                        "form",
+                        hasProperty("version", is(1L))
                 ));
 
         verify(topicManagementService)
@@ -366,6 +375,7 @@ class TopicManagementControllerTest {
                                 .with(user("student").roles("STUDENT"))
                                 .with(csrf())
                                 .param("title", "Neuer Titel")
+                                .param("version", "1")
                 )
                 .andExpect(status().isForbidden());
 
@@ -379,6 +389,7 @@ class TopicManagementControllerTest {
                         post("/advisor/topics/1/edit")
                                 .with(advisorLogin())
                                 .param("title", "Neuer Titel")
+                                .param("version", "1")
                 )
                 .andExpect(status().isForbidden());
 
@@ -402,6 +413,7 @@ class TopicManagementControllerTest {
                                 .with(advisorLogin())
                                 .with(csrf())
                                 .param("title", " ")
+                                .param("version", "1")
                 )
                 .andExpect(status().isForbidden());
 
@@ -414,5 +426,164 @@ class TopicManagementControllerTest {
                         any(TopicId.class),
                         any(UpdateTopicCommand.class)
                 );
+    }
+
+    @Test
+    @DisplayName("rejects topic update without version")
+    void test_17() throws Exception {
+        // Arrange
+        TopicId topicId = new TopicId(1L);
+
+        when(topicManagementService.findTopicForEditing(
+                ADVISOR_ID,
+                topicId
+        )).thenReturn(existingTopic());
+
+        // Act & Assert
+        mockMvc.perform(
+                        post("/advisor/topics/1/edit")
+                                .with(advisorLogin())
+                                .with(csrf())
+                                .param("title", "Neuer Titel")
+                )
+                .andExpect(status().isOk())
+                .andExpect(view().name("topic-form"))
+                .andExpect(model().attribute("editing", true))
+                .andExpect(model().attribute("topicId", 1L))
+                .andExpect(model().attributeHasFieldErrors(
+                        "form",
+                        "version"
+                ));
+
+        verify(topicManagementService)
+                .findTopicForEditing(ADVISOR_ID, topicId);
+
+        verify(topicManagementService, never())
+                .updateTopic(
+                        any(GitHubUserId.class),
+                        any(TopicId.class),
+                        any(UpdateTopicCommand.class)
+                );
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-1", "abc", ""})
+    @DisplayName("rejects invalid topic versions")
+    void test_18(String invalidVersion) throws Exception {
+        // Arrange
+        TopicId topicId = new TopicId(1L);
+
+        when(topicManagementService.findTopicForEditing(
+                ADVISOR_ID,
+                topicId
+        )).thenReturn(existingTopic());
+
+        // Act & Assert
+        mockMvc.perform(
+                        post("/advisor/topics/1/edit")
+                                .with(advisorLogin())
+                                .with(csrf())
+                                .param("title", "Neuer Titel")
+                                .param("version", invalidVersion)
+                )
+                .andExpect(status().isOk())
+                .andExpect(view().name("topic-form"))
+                .andExpect(model().attribute("editing", true))
+                .andExpect(model().attribute("topicId", 1L))
+                .andExpect(model().attributeHasFieldErrors(
+                        "form",
+                        "version"
+                ));
+
+        verify(topicManagementService)
+                .findTopicForEditing(ADVISOR_ID, topicId);
+
+        verify(topicManagementService, never())
+                .updateTopic(
+                        any(GitHubUserId.class),
+                        any(TopicId.class),
+                        any(UpdateTopicCommand.class)
+                );
+    }
+
+    @Test
+    @DisplayName("returns conflict when topic version is stale")
+    void test_19() throws Exception {
+        // Arrange
+        TopicId topicId = new TopicId(1L);
+
+        UpdateTopicCommand command = new UpdateTopicCommand(
+                "Veralteter Titel",
+                "Meine Beschreibung",
+                Set.of("Java"),
+                Set.of("Datenbanken"),
+                1L
+        );
+
+        doThrow(new TopicVersionConflictException(topicId))
+                .when(topicManagementService)
+                .updateTopic(
+                        ADVISOR_ID,
+                        topicId,
+                        command
+                );
+
+        // Act & Assert
+        mockMvc.perform(
+                        post("/advisor/topics/1/edit")
+                                .with(advisorLogin())
+                                .with(csrf())
+                                .param("title", "Veralteter Titel")
+                                .param("description", "Meine Beschreibung")
+                                .param("fields", "Java")
+                                .param("requiredCourses", "Datenbanken")
+                                .param("version", "1")
+                )
+                .andExpect(status().isConflict())
+                .andExpect(view().name("topic-form"))
+                .andExpect(model().attributeHasErrors("form"))
+                .andExpect(model().attribute("editing", true))
+                .andExpect(model().attribute("topicId", 1L))
+                .andExpect(model().attribute(
+                        "form",
+                        hasProperty("title", is("Veralteter Titel"))
+                ))
+                .andExpect(model().attribute(
+                        "form",
+                        hasProperty(
+                                "description",
+                                is("Meine Beschreibung")
+                        )
+                ))
+                .andExpect(model().attribute(
+                        "form",
+                        hasProperty("version", is(1L))
+                ));
+
+        verify(topicManagementService)
+                .updateTopic(ADVISOR_ID, topicId, command);
+    }
+
+    // Helper methods
+
+    private RequestPostProcessor advisorLogin() {
+        return oauth2Login()
+                .attributes(attributes ->
+                        attributes.put("id", ADVISOR_ID.value())
+                )
+                .authorities(
+                        new SimpleGrantedAuthority("ROLE_ADVISOR")
+                );
+    }
+
+    private TopicEditData existingTopic() {
+        return new TopicEditData(
+                1L,
+                "Alter Titel",
+                "Alte Beschreibung",
+                Set.of("Compilerbau"),
+                Set.of(),
+                1L
+        );
     }
 }

@@ -64,8 +64,8 @@ public class TopicManagementService {
     ) {
         Topic existingTopic = findOwnedTopic(advisorId, topicId);
 
-        if (!existingTopic.advisorId().equals(advisorId)) {
-            throw new TopicAccessDeniedException(topicId);
+        if (existingTopic.version() != command.expectedVersion()) {
+            throw new TopicVersionConflictException(topicId);
         }
 
         TopicTitle title = new TopicTitle(command.title());
@@ -118,7 +118,8 @@ public class TopicManagementService {
                         .collect(Collectors.toSet()),
                 topic.requiredCourses().stream()
                         .map(Course::name)
-                        .collect(Collectors.toSet())
+                        .collect(Collectors.toSet()),
+                topic.version()
         );
     }
 

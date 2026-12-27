@@ -34,6 +34,10 @@
           : @{/advisor/topics/new}"
           th:object="${form}">
 
+        <input th:if="${editing}"
+               type="hidden"
+               th:field="*{version}">
+
         <div th:if="${#fields.hasAnyErrors()}"
              role="alert">
             <h2>Bitte überprüfe deine Eingaben</h2>
@@ -43,6 +47,12 @@
                     th:text="${error}">
                 </li>
             </ul>
+
+            <p th:if="${editing}">
+                <a th:href="@{/advisor/topics/{id}/edit(id=${topicId})}">
+                    Aktuellen Themenstand neu laden
+                </a>
+            </p>
         </div>
 
         <div>

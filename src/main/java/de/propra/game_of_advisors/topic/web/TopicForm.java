@@ -1,6 +1,7 @@
 package de.propra.game_of_advisors.topic.web;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Positive;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -47,4 +48,11 @@ public class TopicForm {
     public void setRequiredCourses(List<String> requiredCourses) {
         this.requiredCourses = requiredCourses;
     }
+
+    @Positive(message = "Ungültige Themenversion.")
+    private Long version;
+
+    public Long getVersion() { return version; }
+
+    public void setVersion(Long version) { this.version = version; }
 }

@@ -1,6 +1,7 @@
 package de.propra.game_of_advisors.topic.infrastructure;
 
 import de.propra.game_of_advisors.topic.application.TopicRepository;
+import de.propra.game_of_advisors.topic.application.TopicVersionConflictException;
 import de.propra.game_of_advisors.topic.domain.Topic;
 import de.propra.game_of_advisors.topic.domain.TopicId;
 
@@ -26,7 +27,32 @@ public final class InMemoryTopicRepository
 
     @Override
     public void save(Topic topic) {
-        topics.put(topic.id(), topic);
+        topics.compute(topic.id(), (id, existing) -> {
+
+            long currentVersion =
+                    existing == null ? 0L : existing.version();
+
+            if (existing != null
+                    && !existing.advisorId().equals(topic.advisorId())) {
+                throw new IllegalStateException(
+                        "Cannot change owner of topic: " + id.value()
+                );
+            }
+
+            if (topic.version() != currentVersion) {
+                throw new TopicVersionConflictException(id);
+            }
+
+            return new Topic(
+                    topic.id(),
+                    topic.advisorId(),
+                    topic.title(),
+                    topic.description(),
+                    topic.fields(),
+                    topic.requiredCourses(),
+                    currentVersion + 1
+            );
+        });
     }
 
     @Override

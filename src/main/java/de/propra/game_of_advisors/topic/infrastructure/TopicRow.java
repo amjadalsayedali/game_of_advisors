@@ -1,6 +1,7 @@
 package de.propra.game_of_advisors.topic.infrastructure;
 
 import org.springframework.data.annotation.Id;
+import org.springframework.data.annotation.Version;
 import org.springframework.data.relational.core.mapping.Column;
 import org.springframework.data.relational.core.mapping.MappedCollection;
 import org.springframework.data.relational.core.mapping.Table;
@@ -27,7 +28,11 @@ public record TopicRow(
         Set<TopicFieldRow> fields,
 
         @MappedCollection(idColumn = "topic_id")
-        Set<TopicCourseRow> requiredCourses
+        Set<TopicCourseRow> requiredCourses,
+
+        @Version
+        @Column("version")
+        long version
 
 ) {
 }

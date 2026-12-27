@@ -4,7 +4,10 @@ import de.propra.game_of_advisors.advisor.application.AdvisorProfileNotFoundExce
 import de.propra.game_of_advisors.security.GitHubIdentity;
 import de.propra.game_of_advisors.topic.application.*;
 import de.propra.game_of_advisors.topic.domain.TopicId;
+
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -49,6 +52,11 @@ public class TopicManagementController {
                 "Datenbanken",
                 "Formale Methoden"
         );
+    }
+
+    @ModelAttribute("editing")
+    public boolean editing() {
+        return false;
     }
 
     @GetMapping("/advisor/topics/new")
@@ -131,9 +139,11 @@ public class TopicManagementController {
 
         TopicForm form = new TopicForm();
 
+        form.setVersion(topic.version());
         form.setTitle(topic.title());
         form.setDescription(topic.description());
         form.setFields(new ArrayList<>(topic.fields()));
+
         form.setRequiredCourses(
                 new ArrayList<>(topic.requiredCourses())
         );
@@ -152,10 +162,21 @@ public class TopicManagementController {
             @Valid @ModelAttribute("form") TopicForm form,
             BindingResult bindingResult,
             Model model,
-            RedirectAttributes redirectAttributes
+            RedirectAttributes redirectAttributes,
+            HttpServletResponse response
     ) {
         var advisorId = GitHubIdentity.from(oauth2User);
         TopicId topicId = toTopicId(id);
+
+        if (form.getVersion() == null
+                && !bindingResult.hasFieldErrors("version")) {
+
+            bindingResult.rejectValue(
+                    "version",
+                    "topic.version.missing",
+                    "Bitte öffne das Bearbeitungsformular erneut."
+            );
+        }
 
         if (bindingResult.hasErrors()) {
             topicManagementService.findTopicForEditing(
@@ -173,14 +194,33 @@ public class TopicManagementController {
                 form.getTitle(),
                 form.getDescription(),
                 Set.copyOf(form.getFields()),
-                Set.copyOf(form.getRequiredCourses())
+                Set.copyOf(form.getRequiredCourses()),
+                form.getVersion()
         );
 
-        topicManagementService.updateTopic(
-                advisorId,
-                topicId,
-                command
-        );
+        try {
+            topicManagementService.updateTopic(
+                    advisorId,
+                    topicId,
+                    command
+            );
+
+        } catch (TopicVersionConflictException exception) {
+
+            bindingResult.reject(
+                    "topic.version.conflict",
+                    "Das Thema wurde zwischenzeitlich geändert. "
+                            + "Bitte öffne das Bearbeitungsformular "
+                            + "erneut und überprüfe die Änderungen."
+            );
+
+            model.addAttribute("editing", true);
+            model.addAttribute("topicId", id);
+
+            response.setStatus(HttpStatus.CONFLICT.value());
+
+            return "topic-form";
+        }
 
         redirectAttributes.addFlashAttribute(
                 "successMessage",
@@ -209,10 +249,5 @@ public class TopicManagementController {
         }
 
         return new TopicId(id);
-    }
-
-    @ModelAttribute("editing")
-    public boolean editing() {
-        return false;
     }
 }
