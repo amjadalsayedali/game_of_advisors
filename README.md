@@ -60,7 +60,7 @@ The application provides functionality for students, advisors and administrators
 | Thymeleaf | Server-side rendering |
 | Spring Data JDBC | Database integration |
 | PostgreSQL 17 | Relational database |
-| Docker Compose | Local database infrastructure |
+| Docker Compose | Local application and database infrastructure |
 | Gradle | Build and dependency management |
 | JUnit | Automated testing |
 | Mockito | Test mocking |
@@ -117,40 +117,13 @@ The matching logic is implemented independently of the web layer and covered by 
 
 ## Database Integration
 
-The project uses PostgreSQL 17 as its configured relational database.
+PostgreSQL 17 stores users, roles, advisor profiles and research topics. Spring Data JDBC loads and persists aggregates. Dedicated JDBC projections serve advisor and topic queries. Flyway applies pending migrations from `src/main/resources/db/migration` when Spring Boot starts.
 
-A local PostgreSQL instance is provided through Docker Compose.
-
-The database infrastructure includes:
-
-- PostgreSQL Docker container
-- Persistent Docker volume
-- Database health check
-- Localhost-only port binding
-- Environment-based password configuration
-- Spring Data JDBC dependencies
-- PostgreSQL JDBC driver
-- Testcontainers-based database connectivity tests
-
-### Current Persistence Status
-
-The database infrastructure and Spring Data JDBC configuration are implemented.
-
-Application repositories for users, advisor profiles and research topics currently use in-memory implementations.
-
-Migration to database-backed repositories is still in progress.
+Compose keeps PostgreSQL data in the named `postgres_data` volume. Stopping, rebuilding or recreating containers within the same Compose project preserves that volume. Avoid `docker compose down -v` if you want to keep your data. PostgreSQL uses `POSTGRES_PASSWORD` when initializing an empty database. Changing the value in `.env` does not change the password of an existing database.
 
 ## Getting Started
 
-### Prerequisites
-
-- JDK 25
-- Docker
-- Docker Compose
-- Git
-- GitHub OAuth application
-
-The project includes the Gradle Wrapper, so a separate Gradle installation is not required.
+Use Docker with Compose v2 or newer and a GitHub OAuth app. The container build uses the Gradle Wrapper and Eclipse Temurin 25. Install JDK 25 locally for IntelliJ, Gradle tests or running the application outside Docker.
 
 ### Clone the Repository
 
@@ -159,98 +132,60 @@ git clone https://github.com/amjadalsayedali/game_of_advisors.git
 cd game_of_advisors
 ```
 
-### Database Setup
+### Environment and GitHub OAuth
 
-Create a local environment file:
-
-```bash
-cp .env.example .env
-```
-
-Set a local database password in `.env`:
-
-```dotenv
-POSTGRES_PASSWORD=your-local-password
-```
-
-Start PostgreSQL:
+From the repository root, create `.env` only if you do not already have one.
 
 ```bash
-docker compose up -d
+cp -n .env.example .env
 ```
 
-Check the database container:
+For a local GitHub OAuth app, set the homepage to `http://localhost:8080` and the authorization callback URL to `http://localhost:8080/login/oauth2/code/github`.
+
+| Variable | Configuration |
+|---|---|
+| `POSTGRES_PASSWORD` | Required for both workflows. Use the existing database password when reusing a volume. |
+| `GITHUB_CLIENT_ID` | GitHub OAuth app client ID, required for the application. |
+| `GITHUB_CLIENT_SECRET` | GitHub OAuth app client secret, required for the application. |
+| `ADMIN_GITHUB_IDS` | Optional comma-separated numeric GitHub user IDs. Leave empty for no administrators. |
+| `SPRING_DATASOURCE_URL` | Optional JDBC override. Leave empty in Compose and unset in IntelliJ to use the respective defaults below. |
+
+Keep secrets in your local environment. Never commit `.env` or share resolved Compose output. Shell variables can override values from `.env`. Use `docker compose config --quiet` to validate configuration without printing it.
+
+### Run the complete application with Docker Compose
+
+Fill in the database password and both OAuth settings in `.env`, then run:
 
 ```bash
+docker compose up --build -d
 docker compose ps
+docker compose logs -f app db
 ```
 
-The database uses the following local configuration:
+Compose waits for PostgreSQL to become healthy. The application connects to `jdbc:postgresql://db:5432/game_of_advisors` as `game_of_advisors`. Once Spring Boot has started, open the [login page](http://localhost:8080/login) to sign in through GitHub. Both published ports are limited to the local machine.
 
-| Property | Value |
+| Operation | Command |
 |---|---|
-| Host | localhost |
-| Port | 5433 |
-| Database | game_of_advisors |
-| Username | game_of_advisors |
-| Password | Configured through POSTGRES_PASSWORD |
+| Rebuild after source changes | `docker compose up --build -d app` |
+| Stop the application and database | `docker compose stop` |
+| Start stopped containers | `docker compose start` |
+| Remove containers and network while keeping data | `docker compose down` |
 
-### GitHub OAuth Configuration
+### Develop with IntelliJ IDEA
 
-Create a GitHub OAuth application with the following callback URL:
-
-```text
-http://localhost:8080/login/oauth2/code/github
-```
-
-The application requires the following environment variables:
-
-| Variable | Description |
-|---|---|
-| GITHUB_CLIENT_ID | GitHub OAuth client ID |
-| GITHUB_CLIENT_SECRET | GitHub OAuth client secret |
-| POSTGRES_PASSWORD | PostgreSQL database password |
-| ADMIN_GITHUB_IDS | Optional administrator configuration |
-
-For Linux and macOS, set the environment variables before starting the application:
+Only `POSTGRES_PASSWORD` is needed in `.env` to start the database. If the Compose application is running, stop it with `docker compose stop app` to free port 8080.
 
 ```bash
-export GITHUB_CLIENT_ID="your-client-id"
-export GITHUB_CLIENT_SECRET="your-client-secret"
-export POSTGRES_PASSWORD="your-local-password"
+docker compose up -d db
+docker compose logs -f db
 ```
 
-The PostgreSQL password must match the password configured in `.env`.
+1. Open the Gradle project in IntelliJ and select JDK 25 for the project and Gradle JVM.
+2. Create a run configuration for `GameOfAdvisorsApplication`. Set `POSTGRES_PASSWORD`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and optionally `ADMIN_GITHUB_IDS` in its environment. Spring Boot does not load Compose's `.env` automatically.
+3. Leave `SPRING_DATASOURCE_URL` unset. The local default is `jdbc:postgresql://localhost:5433/game_of_advisors` with username `game_of_advisors`.
+4. Run or debug the application and open the [login page](http://localhost:8080/login).
 
-The `.env` file is used by Docker Compose and is not automatically loaded by the Spring Boot application.
-
-Never commit credentials or environment files containing secrets to the repository.
-
-### Run the Application
-
-Linux and macOS:
-
-```bash
-./gradlew bootRun
-```
-
-Windows:
-
-```powershell
-.\gradlew.bat bootRun
-```
-
-On Windows, configure the required environment variables in PowerShell before starting the application.
-
-Open the application at:
-
-http://localhost:8080
-
-### Stop the Database
-
-```bash
-docker compose down
-```
+With the same environment variables set in your shell, you can also run `./gradlew bootRun` or `.\gradlew.bat bootRun` on Windows. Stop the local process before switching back to Compose. Use `docker compose stop db` when finished with the database.
 
 ## Testing
 
@@ -267,9 +202,7 @@ The project includes automated tests for multiple architectural layers and appli
 | Architecture Tests | Enforce architectural constraints |
 | Integration Tests | Validate application startup and PostgreSQL connectivity |
 
-The PostgreSQL integration tests use Testcontainers to start an isolated PostgreSQL instance.
-
-Docker must be running to execute the complete test suite.
+Run the suite from the repository root with JDK 25 and Docker running. Testcontainers provides isolated PostgreSQL databases. The Compose services and real OAuth credentials are unnecessary. On Windows, use `.\gradlew.bat test`.
 
 Run all tests:
 
@@ -297,9 +230,9 @@ Build the application:
 - [x] PostgreSQL infrastructure with Docker Compose
 - [x] Spring Data JDBC configuration
 - [x] PostgreSQL connectivity tests with Testcontainers
-- [ ] Relational database schema
-- [ ] Database-backed repository implementations
-- [ ] Persistent application data storage
+- [x] Relational database schema
+- [x] Database-backed repository implementations
+- [x] Persistent application data storage
 
 ## Project Status
 
