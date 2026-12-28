@@ -29,7 +29,15 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -469,6 +477,141 @@ class JdbcTopicRepositoryTest {
                     .isEqualTo(updated.requiredCourses());
         } finally {
             cleanUpCommittedData();
+        }
+    }
+
+    @Test
+    @DisplayName("only one concurrent update succeeds for the same topic version")
+    void test_11() throws Exception {
+        // Arrange
+        Topic original = createTopic();
+        repository.save(original);
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            CountDownLatch ready = new CountDownLatch(2);
+
+            // Act
+            Future<Optional<Topic>> first = executor.submit(() ->
+                    updateTopic(ready, original.id(), "Java", "Datenbanken")
+            );
+            Future<Optional<Topic>> second = executor.submit(() ->
+                    updateTopic(ready, original.id(), "Python", "Software Engineering")
+            );
+
+            Optional<Topic> firstResult = first.get(20, TimeUnit.SECONDS);
+            Optional<Topic> secondResult = second.get(20, TimeUnit.SECONDS);
+
+            // Assert
+            assertThat(firstResult.isPresent()).isNotEqualTo(secondResult.isPresent());
+            Topic winner = firstResult.or(() -> secondResult).orElseThrow();
+
+            Topic stored = repository.findById(original.id()).orElseThrow();
+
+            assertThat(stored.id()).isEqualTo(winner.id());
+            assertThat(stored.advisorId()).isEqualTo(winner.advisorId());
+            assertThat(stored.title()).isEqualTo(winner.title());
+            assertThat(stored.description()).isEqualTo(winner.description());
+            assertThat(stored.fields()).isEqualTo(winner.fields());
+            assertThat(stored.requiredCourses()).isEqualTo(winner.requiredCourses());
+            assertThat(stored.version()).isEqualTo(winner.version() + 1);
+        } finally {
+            shutDownAndCleanUp(executor);
+        }
+    }
+
+    @Test
+    @DisplayName("concurrent topic id generation produces unique positive ids")
+    void test_12() throws Exception {
+        // Arrange
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+
+        int workers = 4;
+        int idsPerWorker = 25;
+        ExecutorService executor = Executors.newFixedThreadPool(workers);
+        try {
+            CountDownLatch ready = new CountDownLatch(workers);
+            List<Future<List<Long>>> futures = new ArrayList<>();
+
+            // Act
+            for (int i = 0; i < workers; i++) {
+                futures.add(executor.submit(() -> generateIds(ready, idsPerWorker)));
+            }
+
+            List<Long> ids = new ArrayList<>();
+            for (Future<List<Long>> future : futures) {
+                ids.addAll(future.get(20, TimeUnit.SECONDS));
+            }
+
+            // Assert
+            assertThat(ids)
+                    .hasSize(workers * idsPerWorker)
+                    .doesNotHaveDuplicates()
+                    .allSatisfy(id -> assertThat(id).isPositive());
+        } finally {
+            shutDownAndCleanUp(executor);
+        }
+    }
+
+    private Optional<Topic> updateTopic(
+            CountDownLatch ready,
+            TopicId id,
+            String language,
+            String course
+    ) {
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+        try {
+            return transaction.execute(status -> {
+                Topic current = repository.findById(id).orElseThrow();
+                assertThat(current.version()).isEqualTo(1L);
+
+                Topic updated = current.updateDetails(
+                        new TopicTitle("Parsergenerator in " + language),
+                        "Implementierung in " + language,
+                        Set.of(new FieldOfStudy(language)),
+                        Set.of(new Course(course))
+                );
+
+                awaitWorkers(ready);
+                repository.save(updated);
+                return Optional.of(updated);
+            });
+        } catch (TopicVersionConflictException expected) {
+            return Optional.empty();
+        }
+    }
+
+    private List<Long> generateIds(CountDownLatch ready, int count) {
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+        return transaction.execute(status -> {
+            List<Long> ids = new ArrayList<>();
+            awaitWorkers(ready);
+            for (int i = 0; i < count; i++) {
+                ids.add(repository.nextId().value());
+            }
+            return ids;
+        });
+    }
+
+    private void shutDownAndCleanUp(ExecutorService executor)
+            throws InterruptedException {
+        executor.shutdownNow();
+        assertThat(executor.awaitTermination(15, TimeUnit.SECONDS)).isTrue();
+        cleanUpCommittedData();
+    }
+
+    private void awaitWorkers(CountDownLatch ready) {
+        ready.countDown();
+        try {
+            assertThat(ready.await(10, TimeUnit.SECONDS))
+                    .as("all workers reached the synchronization point")
+                    .isTrue();
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(exception);
         }
     }
 

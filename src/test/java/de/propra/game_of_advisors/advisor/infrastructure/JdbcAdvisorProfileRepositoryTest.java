@@ -23,7 +23,13 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -408,6 +414,105 @@ class JdbcAdvisorProfileRepositoryTest {
 
         } finally {
             cleanUpCommittedData();
+        }
+    }
+
+    @Test
+    @DisplayName("only one concurrent profile creation succeeds for the same owner")
+    void test_10() throws Exception {
+        assertConcurrentProfileSaves(0L);
+    }
+
+    @Test
+    @DisplayName("only one concurrent update succeeds for the same profile version")
+    void test_11() throws Exception {
+        repository.save(createProfile());
+
+        assertConcurrentProfileSaves(1L);
+    }
+
+    private void assertConcurrentProfileSaves(long originalVersion) throws Exception {
+        // Arrange
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            CountDownLatch ready = new CountDownLatch(2);
+
+            // Act
+            Future<Optional<AdvisorProfile>> first = executor.submit(() ->
+                    saveProfile(ready, originalVersion, "Ada", "Compilerbau")
+            );
+            Future<Optional<AdvisorProfile>> second = executor.submit(() ->
+                    saveProfile(ready, originalVersion, "Grace", "Datenbanken")
+            );
+
+            Optional<AdvisorProfile> firstResult = first.get(20, TimeUnit.SECONDS);
+            Optional<AdvisorProfile> secondResult = second.get(20, TimeUnit.SECONDS);
+
+            // Assert
+            assertThat(firstResult.isPresent()).isNotEqualTo(secondResult.isPresent());
+            AdvisorProfile winner = firstResult.or(() -> secondResult).orElseThrow();
+
+            AdvisorProfile stored = repository.findByOwnerId(ADVISOR_ID)
+                    .orElseThrow();
+
+            assertThat(stored.ownerId()).isEqualTo(winner.ownerId());
+            assertThat(stored.name()).isEqualTo(winner.name());
+            assertThat(stored.contactInformation())
+                    .isEqualTo(winner.contactInformation());
+            assertThat(stored.fields()).isEqualTo(winner.fields());
+            assertThat(stored.version()).isEqualTo(originalVersion + 1);
+            assertThat(repository.findAll()).hasSize(1);
+        } finally {
+            executor.shutdownNow();
+            assertThat(executor.awaitTermination(15, TimeUnit.SECONDS)).isTrue();
+            cleanUpCommittedData();
+        }
+    }
+
+    private Optional<AdvisorProfile> saveProfile(
+            CountDownLatch ready,
+            long originalVersion,
+            String name,
+            String field
+    ) {
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+        try {
+            return transaction.execute(status -> {
+                Optional<AdvisorProfile> current = repository.findByOwnerId(ADVISOR_ID);
+                if (originalVersion == 0L) {
+                    assertThat(current).isEmpty();
+                }
+
+                AdvisorProfile profile = current.orElseGet(this::createProfile);
+                assertThat(profile.version()).isEqualTo(originalVersion);
+
+                profile.updateDetails(
+                        name,
+                        name + "@example.org",
+                        Set.of(new FieldOfStudy(field))
+                );
+
+                awaitWorkers(ready);
+                repository.save(profile);
+                return Optional.of(profile);
+            });
+        } catch (AdvisorProfileVersionConflictException expected) {
+            return Optional.empty();
+        }
+    }
+
+    private void awaitWorkers(CountDownLatch ready) {
+        ready.countDown();
+        try {
+            assertThat(ready.await(10, TimeUnit.SECONDS))
+                    .as("all workers reached the synchronization point")
+                    .isTrue();
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(exception);
         }
     }
 
