@@ -1,213 +1,102 @@
 package de.propra.game_of_advisors.advisor.application;
 
-import de.propra.game_of_advisors.advisor.domain.AdvisorProfile;
-import de.propra.game_of_advisors.advisor.domain.FieldOfStudy;
-import de.propra.game_of_advisors.topic.application.TopicRepository;
-import de.propra.game_of_advisors.topic.domain.Course;
-import de.propra.game_of_advisors.topic.domain.Topic;
-import de.propra.game_of_advisors.topic.domain.TopicId;
-import de.propra.game_of_advisors.topic.domain.TopicTitle;
 import de.propra.game_of_advisors.user.domain.GitHubUserId;
-import org.junit.jupiter.api.BeforeEach;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import java.util.*;
+import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class AdvisorQueryServiceTest {
 
-    private final TestAdvisorProfileRepository repository = new TestAdvisorProfileRepository();
-    private final TopicRepository topicRepository = mock(TopicRepository.class);
-    private final AdvisorQueryService service = new AdvisorQueryService(repository, topicRepository);
+    private final AdvisorReadRepository repository = mock(AdvisorReadRepository.class);
+    private final AdvisorQueryService service = new AdvisorQueryService(repository);
 
-    @BeforeEach
-    void setUp() {
-        when(topicRepository.findAll())
-                .thenReturn(List.of());
-
-        repository.save(new AdvisorProfile(
-                new GitHubUserId(123L),
-                "Karla Turing",
-                "karla@example.org",
-                Set.of(new FieldOfStudy("Compilerbau"))
-        ));
-
-        repository.save(new AdvisorProfile(
-                new GitHubUserId(456L),
-                "Ada Lovelace",
-                "ada@example.org",
-                Set.of(new FieldOfStudy("Java"))
-        ));
-
-        repository.save(new AdvisorProfile(
-                new GitHubUserId(789L),
-                "Grace Hopper",
-                "grace@example.org",
-                Set.of(new FieldOfStudy("Datenbanken"))
-        ));
-    }
+    private final AdvisorSummary first = new AdvisorSummary(
+            123L, "Karla Turing", List.of("Compilerbau")
+    );
+    private final AdvisorSummary second = new AdvisorSummary(
+            456L, "Ada Lovelace", List.of("Java")
+    );
+    private final AdvisorSummary third = new AdvisorSummary(
+            789L, "Grace Hopper", List.of("Datenbanken")
+    );
 
     @Test
     @DisplayName("finds advisors by selected fields")
     void test_01() {
-        List<AdvisorSummary> result = service.findByFields(
-                List.of("Compilerbau", "Java")
-        );
-        assertThat(result)
-                .extracting(AdvisorSummary::name)
-                .containsExactlyInAnyOrder(
-                        "Karla Turing",
-                        "Ada Lovelace"
-                );
+        List<String> fields = List.of("Compilerbau", "Java");
+        when(repository.findByFields(fields)).thenReturn(List.of(first, second));
+
+        assertThat(service.findByFields(fields)).containsExactly(first, second);
     }
 
     @Test
-    @DisplayName("returns empty list when no advisor matches sekected fields")
+    @DisplayName("returns empty list when no advisor matches selected fields")
     void test_02() {
-        List<AdvisorSummary> result = service.findByFields(
-                List.of("Quantencomputing")
-        );
-        assertThat(result).isEmpty();
+        List<String> fields = List.of("Quantencomputing");
+
+        assertThat(service.findByFields(fields)).isEmpty();
+        verify(repository).findByFields(fields);
     }
 
     @Test
     @DisplayName("returns all advisors when no field is selected")
     void test_03() {
-        List<AdvisorSummary> result = service.findByFields(List.of());
-        assertThat(result)
-                .extracting(AdvisorSummary::name)
-                .containsExactlyInAnyOrder(
-                        "Karla Turing",
-                        "Ada Lovelace",
-                        "Grace Hopper"
-                );
+        when(repository.findByFields(List.of())).thenReturn(List.of(first, second, third));
+
+        assertThat(service.findByFields(List.of())).containsExactly(first, second, third);
     }
 
     @Test
     @DisplayName("finds all profiles")
     void test_04() {
-        assertThat(service.findAll())
-                .extracting(AdvisorSummary::name)
-                .containsExactlyInAnyOrder(
-                        "Karla Turing",
-                        "Ada Lovelace",
-                        "Grace Hopper"
-                );
+        when(repository.findAll()).thenReturn(List.of(first, second, third));
+
+        assertThat(service.findAll()).containsExactly(first, second, third);
     }
 
     @Test
-    @DisplayName("finds profile by GitHub Id")
+    @DisplayName("finds profile by GitHub id")
     void test_05() {
-        assertThat(service.findById(123L))
-                .hasValueSatisfying(advisor -> {
-                    assertThat(advisor.id()).isEqualTo(123L);
-                    assertThat(advisor.name()).isEqualTo("Karla Turing");
-                    assertThat(advisor.email()).isEqualTo("karla@example.org");
-                    assertThat(advisor.fields()).containsExactly("Compilerbau");
-                    assertThat(advisor.files()).isEmpty();
-                    assertThat(advisor.topics()).isEmpty();
-                });
+        AdvisorDetails details = new AdvisorDetails(
+                first.id(), first.name(), "karla@example.org",
+                first.fields(), List.of(), List.of()
+        );
+        when(repository.findById(new GitHubUserId(123L)))
+                .thenReturn(Optional.of(details));
+
+        assertThat(service.findById(123L)).contains(details);
     }
 
     @Test
     @DisplayName("returns empty for unknown id")
     void test_06() {
         assertThat(service.findById(999L)).isEmpty();
+        verify(repository).findById(new GitHubUserId(999L));
     }
 
     @Test
-    @DisplayName("returns empty for invalid id")
+    @DisplayName("rejects non-positive ids without querying the repository")
     void test_07() {
         assertThat(service.findById(0L)).isEmpty();
+        assertThat(service.findById(-1L)).isEmpty();
+        verifyNoInteractions(repository);
     }
 
     @Test
-    @DisplayName("filters profiles by field")
+    @DisplayName("filters profiles by a single field")
     void test_08() {
-        assertThat(service.findByFields(List.of("Compilerbau")))
-                .extracting(AdvisorSummary::name)
-                .containsExactly("Karla Turing");
-    }
+        List<String> fields = List.of("Compilerbau");
+        when(repository.findByFields(fields)).thenReturn(List.of(first));
 
-    @Test
-    @DisplayName("returns only topics belonging to advisor")
-    void test_09() {
-        // Arrange
-        Topic first = new Topic(
-                new TopicId(1L),
-                new GitHubUserId(123L),
-                new TopicTitle("Parsergenerator in Rust"),
-                "",
-                Set.of(new FieldOfStudy("Compilerbau")),
-                Set.of(new Course("Compilerbau"))
-        );
-
-        Topic second = new Topic(
-                new TopicId(2L),
-                new GitHubUserId(123L),
-                new TopicTitle("Compileroptimierung"),
-                "",
-                Set.of(new FieldOfStudy("Compilerbau")),
-                Set.of()
-        );
-
-        Topic foreign = new Topic(
-                new TopicId(3L),
-                new GitHubUserId(456L),
-                new TopicTitle("Verteilte Systeme"),
-                "",
-                Set.of(new FieldOfStudy("Java")),
-                Set.of()
-        );
-
-        when(topicRepository.findAll())
-                .thenReturn(List.of(first, second, foreign));
-
-        // Act
-        AdvisorDetails result = service.findById(123L)
-                .orElseThrow();
-
-        // Assert
-        assertThat(result.topics())
-                .containsExactlyInAnyOrder(
-                        new TopicSummary(
-                                1L,
-                                "Parsergenerator in Rust",
-                                List.of("Compilerbau"),
-                                List.of("Compilerbau")
-                        ),
-                        new TopicSummary(
-                                2L,
-                                "Compileroptimierung",
-                                List.of("Compilerbau"),
-                                List.of()
-                        )
-                );
-    }
-
-    private static class TestAdvisorProfileRepository implements AdvisorProfileRepository {
-        private final Map<GitHubUserId, AdvisorProfile> profiles = new HashMap<>();
-
-        @Override
-        public Optional<AdvisorProfile> findByOwnerId(GitHubUserId ownerId) {
-            return Optional.ofNullable(profiles.get(ownerId));
-        }
-
-        @Override
-        public List<AdvisorProfile> findAll() {
-            return List.copyOf(profiles.values());
-        }
-
-        @Override
-        public void save(AdvisorProfile profile) {
-            profiles.put(
-                    profile.ownerId(),
-                    profile
-            );
-        }
+        assertThat(service.findByFields(fields)).containsExactly(first);
     }
 }
