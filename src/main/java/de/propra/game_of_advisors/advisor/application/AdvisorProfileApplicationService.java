@@ -11,7 +11,9 @@ import java.util.stream.Collectors;
 public final class AdvisorProfileApplicationService {
     private final AdvisorProfileRepository repository;
 
-    public AdvisorProfileApplicationService(AdvisorProfileRepository repository) {
+    public AdvisorProfileApplicationService(
+            AdvisorProfileRepository repository
+    ) {
         this.repository = repository;
     }
 
@@ -19,12 +21,22 @@ public final class AdvisorProfileApplicationService {
             GitHubUserId ownerId,
             UpdateAdvisorProfileCommand command
     ) {
-        Set<FieldOfStudy> fields = command.fields().stream()
+        var existingProfile = repository.findByOwnerId(ownerId);
+
+        long currentVersion = existingProfile
+                .map(AdvisorProfile::version)
+                .orElse(0L);
+
+        if (currentVersion != command.expectedVersion()) {
+            throw new AdvisorProfileVersionConflictException(
+                    ownerId
+            );
+        }
+
+        Set<FieldOfStudy> fields = command.fields()
+                .stream()
                 .map(FieldOfStudy::new)
                 .collect(Collectors.toSet());
-
-        var existingProfile =
-                repository.findByOwnerId(ownerId);
 
         AdvisorProfile profile;
 
@@ -48,14 +60,17 @@ public final class AdvisorProfileApplicationService {
         repository.save(profile);
     }
 
-    public Optional<AdvisorProfileData> findProfile(GitHubUserId ownerId) {
+    public Optional<AdvisorProfileData> findProfile(
+            GitHubUserId ownerId
+    ) {
         return repository.findByOwnerId(ownerId)
                 .map(profile -> new AdvisorProfileData(
                         profile.name(),
                         profile.contactInformation(),
                         profile.fields().stream()
                                 .map(FieldOfStudy::name)
-                                .collect(Collectors.toSet())
+                                .collect(Collectors.toSet()),
+                        profile.version()
                 ));
     }
 }

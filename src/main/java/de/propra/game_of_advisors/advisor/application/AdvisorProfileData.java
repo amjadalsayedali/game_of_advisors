@@ -5,6 +5,7 @@ import java.util.Set;
 public record AdvisorProfileData(
         String name,
         String contactInformation,
-        Set<String> fields
+        Set<String> fields,
+        long version
 ) {
 }

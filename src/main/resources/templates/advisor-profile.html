@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="de"
+      xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="UTF-8">
     <title>Eigenes Betreuendenprofil</title>
@@ -9,11 +10,28 @@
     <h1>Eigenes Betreuendenprofil</h1>
 
     <p th:if="${successMessage}"
-       th:text="${successMessage}">
+       th:text="${successMessage}"
+       role="status">
     </p>
+
+    <div th:if="${errorMessage}" role="alert">
+
+        <p th:text="${errorMessage}"></p>
+
+        <p>
+            <a th:href="@{/advisor/profile}">
+                Aktuellen Profilstand neu laden
+            </a>
+        </p>
+
+    </div>
 
     <form method="post"
           th:action="@{/advisor/profile}">
+
+        <input type="hidden"
+               name="version"
+               th:value="${profile.version}">
 
         <div>
             <label for="name">Name</label>

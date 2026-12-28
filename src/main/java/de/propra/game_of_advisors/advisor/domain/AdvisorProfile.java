@@ -12,6 +12,7 @@ public final class AdvisorProfile {
     private String name;
     private String contactInformation;
     private Set<FieldOfStudy> fields;
+    private final long version;
 
     public AdvisorProfile(
             GitHubUserId ownerId,
@@ -19,7 +20,25 @@ public final class AdvisorProfile {
             String contactInformation,
             Set<FieldOfStudy> fields
     ) {
-        this.ownerId = ownerId;
+        this(ownerId, name, contactInformation, fields, 0L);
+    }
+
+    public AdvisorProfile(
+            GitHubUserId ownerId,
+            String name,
+            String contactInformation,
+            Set<FieldOfStudy> fields,
+            long version
+    ) {
+        this.ownerId = Objects.requireNonNull(ownerId);
+
+        if (version < 0) {
+            throw new IllegalArgumentException(
+                    "Version must not be negative"
+            );
+        }
+
+        this.version = version;
 
         updateDetails(name, contactInformation, fields);
     }
@@ -34,6 +53,10 @@ public final class AdvisorProfile {
 
     public String contactInformation() {
         return contactInformation;
+    }
+
+    public long version() {
+        return version;
     }
 
     public Set<FieldOfStudy> fields() {

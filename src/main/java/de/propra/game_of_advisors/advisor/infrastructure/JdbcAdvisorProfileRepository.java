@@ -1,10 +1,13 @@
+
 package de.propra.game_of_advisors.advisor.infrastructure;
 
 import de.propra.game_of_advisors.advisor.application.AdvisorProfileRepository;
+import de.propra.game_of_advisors.advisor.application.AdvisorProfileVersionConflictException;
 import de.propra.game_of_advisors.advisor.domain.AdvisorProfile;
 import de.propra.game_of_advisors.advisor.domain.FieldOfStudy;
 import de.propra.game_of_advisors.user.domain.GitHubUserId;
 
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.jdbc.core.JdbcAggregateTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -60,28 +63,51 @@ public final class JdbcAdvisorProfileRepository
     public void save(AdvisorProfile profile) {
         AdvisorProfileRow row = toRow(profile);
 
-        transactionTemplate.executeWithoutResult(status -> {
+        try {
+            transactionTemplate.executeWithoutResult(status -> {
 
-            jdbcTemplate.queryForObject(
-                    """
-                    SELECT github_user_id
-                    FROM users
-                    WHERE github_user_id = ?
-                    FOR UPDATE
-                    """,
-                    Long.class,
-                    row.ownerId()
-            );
+                jdbcTemplate.queryForObject(
+                        """
+                        SELECT github_user_id
+                        FROM users
+                        WHERE github_user_id = ?
+                        FOR UPDATE
+                        """,
+                        Long.class,
+                        row.ownerId()
+                );
 
-            if (aggregateTemplate.existsById(
-                    row.ownerId(),
-                    AdvisorProfileRow.class
-            )) {
+                boolean exists = aggregateTemplate.existsById(
+                        row.ownerId(),
+                        AdvisorProfileRow.class
+                );
+
+                if (!exists) {
+                    if (row.version() != 0L) {
+                        throw new AdvisorProfileVersionConflictException(
+                                profile.ownerId()
+                        );
+                    }
+
+                    aggregateTemplate.insert(row);
+                    return;
+                }
+
+                if (row.version() == 0L) {
+                    throw new AdvisorProfileVersionConflictException(
+                            profile.ownerId()
+                    );
+                }
+
                 aggregateTemplate.update(row);
-            } else {
-                aggregateTemplate.insert(row);
-            }
-        });
+            });
+
+        } catch (OptimisticLockingFailureException exception) {
+            throw new AdvisorProfileVersionConflictException(
+                    profile.ownerId(),
+                    exception
+            );
+        }
     }
 
     private AdvisorProfileRow toRow(
@@ -97,7 +123,8 @@ public final class JdbcAdvisorProfileRepository
                 profile.ownerId().value(),
                 profile.name(),
                 profile.contactInformation(),
-                fields
+                fields,
+                profile.version()
         );
     }
 
@@ -114,7 +141,8 @@ public final class JdbcAdvisorProfileRepository
                 new GitHubUserId(row.ownerId()),
                 row.name(),
                 row.contactInformation(),
-                fields
+                fields,
+                row.version()
         );
     }
 }

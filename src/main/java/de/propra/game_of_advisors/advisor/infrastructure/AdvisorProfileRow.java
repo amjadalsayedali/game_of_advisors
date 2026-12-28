@@ -1,6 +1,7 @@
 package de.propra.game_of_advisors.advisor.infrastructure;
 
 import org.springframework.data.annotation.Id;
+import org.springframework.data.annotation.Version;
 import org.springframework.data.relational.core.mapping.Column;
 import org.springframework.data.relational.core.mapping.MappedCollection;
 import org.springframework.data.relational.core.mapping.Table;
@@ -21,7 +22,11 @@ public record AdvisorProfileRow(
         String contactInformation,
 
         @MappedCollection(idColumn = "advisor_id")
-        Set<AdvisorFieldRow> fields
+        Set<AdvisorFieldRow> fields,
+
+        @Version
+        @Column("version")
+        long version
 
 ) {
 }
