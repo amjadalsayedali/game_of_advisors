@@ -4,7 +4,7 @@
 
 A web application that helps students find suitable thesis supervisors and research topics based on their academic interests and completed courses.
 
-Developed as a university software engineering team project at Heinrich Heine University Düsseldorf.
+Developed as a university software engineering project at Heinrich Heine University Düsseldorf.
 
 ![Java](https://img.shields.io/badge/Java-25-ED8B00?style=flat-square&logo=openjdk&logoColor=white)
 ![Spring Boot](https://img.shields.io/badge/Spring_Boot-6DB33F?style=flat-square&logo=springboot&logoColor=white)
@@ -240,4 +240,4 @@ Under active development as part of a university software engineering project.
 
 ## Contributors
 
-Developed collaboratively by a student project team at Heinrich Heine University Düsseldorf.
+Developed by Amjad Alsayed Ali.
