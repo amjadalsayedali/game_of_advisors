@@ -7,6 +7,7 @@ import de.propra.game_of_advisors.user.domain.UserRole;
 import org.springframework.data.jdbc.core.JdbcAggregateTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.Optional;
@@ -16,6 +17,7 @@ public final class JdbcUserRepository implements UserRepository {
     private final JdbcAggregateTemplate aggregateTemplate;
     private final JdbcTemplate jdbcTemplate;
     private final TransactionTemplate transactionTemplate;
+    private final TransactionTemplate readTransactionTemplate;
 
     public JdbcUserRepository(
             JdbcAggregateTemplate aggregateTemplate,
@@ -25,17 +27,26 @@ public final class JdbcUserRepository implements UserRepository {
         this.aggregateTemplate = aggregateTemplate;
         this.jdbcTemplate = jdbcTemplate;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
+
+        this.readTransactionTemplate =
+                new TransactionTemplate(transactionManager);
+        this.readTransactionTemplate.setReadOnly(true);
+        this.readTransactionTemplate.setIsolationLevel(
+                TransactionDefinition.ISOLATION_REPEATABLE_READ
+        );
     }
 
     @Override
     public Optional<User> findById(GitHubUserId gitHubUserId) {
-        UserRow row = aggregateTemplate.findById(
-                gitHubUserId.value(),
-                UserRow.class
-        );
+        return readTransactionTemplate.execute(status -> {
+            UserRow row = aggregateTemplate.findById(
+                    gitHubUserId.value(),
+                    UserRow.class
+            );
 
-        return  Optional.ofNullable(row)
-                .map(this::toDomain);
+            return Optional.ofNullable(row)
+                    .map(this::toDomain);
+        });
     }
 
     @Override

@@ -11,6 +11,7 @@ import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.jdbc.core.JdbcAggregateTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
@@ -24,6 +25,7 @@ public final class JdbcAdvisorProfileRepository
     private final JdbcAggregateTemplate aggregateTemplate;
     private final JdbcTemplate jdbcTemplate;
     private final TransactionTemplate transactionTemplate;
+    private final TransactionTemplate readTransactionTemplate;
 
     public JdbcAdvisorProfileRepository(
             JdbcAggregateTemplate aggregateTemplate,
@@ -35,28 +37,39 @@ public final class JdbcAdvisorProfileRepository
 
         this.transactionTemplate =
                 new TransactionTemplate(transactionManager);
+
+        this.readTransactionTemplate =
+                new TransactionTemplate(transactionManager);
+        this.readTransactionTemplate.setReadOnly(true);
+        this.readTransactionTemplate.setIsolationLevel(
+                TransactionDefinition.ISOLATION_REPEATABLE_READ
+        );
     }
 
     @Override
     public Optional<AdvisorProfile> findByOwnerId(
             GitHubUserId ownerId
     ) {
-        AdvisorProfileRow row = aggregateTemplate.findById(
-                ownerId.value(),
-                AdvisorProfileRow.class
-        );
+        return readTransactionTemplate.execute(status -> {
+            AdvisorProfileRow row = aggregateTemplate.findById(
+                    ownerId.value(),
+                    AdvisorProfileRow.class
+            );
 
-        return Optional.ofNullable(row)
-                .map(this::toDomain);
+            return Optional.ofNullable(row)
+                    .map(this::toDomain);
+        });
     }
 
     @Override
     public List<AdvisorProfile> findAll() {
-        return aggregateTemplate
-                .findAll(AdvisorProfileRow.class)
-                .stream()
-                .map(this::toDomain)
-                .toList();
+        return readTransactionTemplate.execute(status ->
+                aggregateTemplate
+                        .findAll(AdvisorProfileRow.class)
+                        .stream()
+                        .map(this::toDomain)
+                        .toList()
+        );
     }
 
     @Override

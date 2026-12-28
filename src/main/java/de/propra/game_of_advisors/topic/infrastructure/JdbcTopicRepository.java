@@ -12,6 +12,7 @@ import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.jdbc.core.JdbcAggregateTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
@@ -24,6 +25,7 @@ public final class JdbcTopicRepository implements TopicRepository {
     private final JdbcAggregateTemplate aggregateTemplate;
     private final JdbcTemplate jdbcTemplate;
     private final TransactionTemplate transactionTemplate;
+    private final TransactionTemplate readTransactionTemplate;
 
     public JdbcTopicRepository(
             JdbcAggregateTemplate aggregateTemplate,
@@ -35,6 +37,13 @@ public final class JdbcTopicRepository implements TopicRepository {
 
         this.transactionTemplate =
                 new TransactionTemplate(transactionManager);
+
+        this.readTransactionTemplate =
+                new TransactionTemplate(transactionManager);
+        this.readTransactionTemplate.setReadOnly(true);
+        this.readTransactionTemplate.setIsolationLevel(
+                TransactionDefinition.ISOLATION_REPEATABLE_READ
+        );
     }
 
     @Override
@@ -101,21 +110,25 @@ public final class JdbcTopicRepository implements TopicRepository {
 
     @Override
     public Optional<Topic> findById(TopicId id) {
-        TopicRow row = aggregateTemplate.findById(
-                id.value(),
-                TopicRow.class
-        );
+        return readTransactionTemplate.execute(status -> {
+            TopicRow row = aggregateTemplate.findById(
+                    id.value(),
+                    TopicRow.class
+            );
 
-        return Optional.ofNullable(row)
-                .map(this::toDomain);
+            return Optional.ofNullable(row)
+                    .map(this::toDomain);
+        });
     }
 
     @Override
     public List<Topic> findAll() {
-        return aggregateTemplate.findAll(TopicRow.class)
-                .stream()
-                .map(this::toDomain)
-                .toList();
+        return readTransactionTemplate.execute(status ->
+                aggregateTemplate.findAll(TopicRow.class)
+                        .stream()
+                        .map(this::toDomain)
+                        .toList()
+        );
     }
 
     private TopicRow toRow(Topic topic) {
