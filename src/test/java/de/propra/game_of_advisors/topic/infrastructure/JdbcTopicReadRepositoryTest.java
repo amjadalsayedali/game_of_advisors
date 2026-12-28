@@ -1,8 +1,10 @@
 package de.propra.game_of_advisors.topic.infrastructure;
 
+import de.propra.game_of_advisors.topic.application.OwnTopicSummary;
 import de.propra.game_of_advisors.topic.application.TopicDetails;
 import de.propra.game_of_advisors.topic.application.TopicSummary;
 import de.propra.game_of_advisors.topic.domain.TopicId;
+import de.propra.game_of_advisors.user.domain.GitHubUserId;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -35,7 +37,11 @@ class JdbcTopicReadRepositoryTest {
     @ServiceConnection
     static PostgreSQLContainer postgres =
             new PostgreSQLContainer("postgres:17")
-                    .withCommand("postgres", "-c", "shared_preload_libraries=pg_stat_statements");
+                    .withCommand(
+                            "postgres",
+                            "-c", "shared_preload_libraries=pg_stat_statements",
+                            "-c", "pg_stat_statements.track=none"
+                    );
 
     @Autowired
     JdbcTopicReadRepository repository;
@@ -180,12 +186,42 @@ class JdbcTopicReadRepositoryTest {
     @DisplayName("executes one PostgreSQL statement per read")
     void test_11() {
         jdbcTemplate.execute("CREATE EXTENSION pg_stat_statements");
+        // Only track this test transaction, excluding other pool connections.
+        jdbcTemplate.execute("SET LOCAL pg_stat_statements.track = 'top'");
 
         assertSingleStatement(repository::findAll);
+        assertSingleStatement(() -> repository.findOwnTopics(new GitHubUserId(123L)));
         assertSingleStatement(() -> repository.findById(new TopicId(1L)));
         assertSingleStatement(() -> repository.findById(new TopicId(999L)));
         assertSingleStatement(() -> repository.findByFields(List.of()));
         assertSingleStatement(() -> repository.findByFields(List.of("Rust", "Formale Methoden")));
+    }
+
+    @Test
+    @DisplayName("lists only the requested advisor's topic ids and titles in id order")
+    void test_12() {
+        assertThat(repository.findOwnTopics(new GitHubUserId(123L)))
+                .containsExactly(
+                        new OwnTopicSummary(first.id(), first.title()),
+                        new OwnTopicSummary(second.id(), second.title())
+                );
+
+        assertThat(repository.findOwnTopics(new GitHubUserId(456L)))
+                .containsExactly(new OwnTopicSummary(third.id(), third.title()));
+    }
+
+    @Test
+    @DisplayName("returns an empty listing for an advisor without topics")
+    void test_13() {
+        jdbcTemplate.update("DELETE FROM topics WHERE advisor_id = 456");
+
+        assertThat(repository.findOwnTopics(new GitHubUserId(456L))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("returns an empty listing for an unknown advisor")
+    void test_14() {
+        assertThat(repository.findOwnTopics(new GitHubUserId(999L))).isEmpty();
     }
 
     private void assertSingleStatement(Runnable read) {

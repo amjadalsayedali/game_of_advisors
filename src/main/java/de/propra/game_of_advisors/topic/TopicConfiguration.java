@@ -47,10 +47,12 @@ public class TopicConfiguration {
     @Bean
     TopicManagementService topicManagementService(
             TopicRepository topicRepository,
+            TopicReadRepository topicReadRepository,
             AdvisorProfileRepository advisorProfileRepository
     ) {
         return new TopicManagementService(
                 topicRepository,
+                topicReadRepository,
                 advisorProfileRepository
         );
     }

@@ -16,10 +16,16 @@ import java.util.stream.Collectors;
 public class TopicManagementService {
 
     private final TopicRepository topicRepository;
+    private final TopicReadRepository topicReadRepository;
     private final AdvisorProfileRepository advisorProfileRepository;
 
-    public TopicManagementService(TopicRepository topicRepository, AdvisorProfileRepository advisorProfileRepository) {
+    public TopicManagementService(
+            TopicRepository topicRepository,
+            TopicReadRepository topicReadRepository,
+            AdvisorProfileRepository advisorProfileRepository
+    ) {
         this.topicRepository = topicRepository;
+        this.topicReadRepository = topicReadRepository;
         this.advisorProfileRepository = advisorProfileRepository;
     }
 
@@ -92,15 +98,7 @@ public class TopicManagementService {
     public List<OwnTopicSummary> findOwnTopics(
             GitHubUserId advisorId
     ) {
-        return topicRepository.findAll().stream()
-                .filter(topic ->
-                        topic.advisorId().equals(advisorId)
-                )
-                .map(topic -> new OwnTopicSummary(
-                        topic.id().value(),
-                        topic.title().value()
-                ))
-                .toList();
+        return topicReadRepository.findOwnTopics(advisorId);
     }
 
     public TopicEditData findTopicForEditing(

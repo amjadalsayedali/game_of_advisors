@@ -1,9 +1,11 @@
 package de.propra.game_of_advisors.topic.infrastructure;
 
+import de.propra.game_of_advisors.topic.application.OwnTopicSummary;
 import de.propra.game_of_advisors.topic.application.TopicDetails;
 import de.propra.game_of_advisors.topic.application.TopicReadRepository;
 import de.propra.game_of_advisors.topic.application.TopicSummary;
 import de.propra.game_of_advisors.topic.domain.TopicId;
+import de.propra.game_of_advisors.user.domain.GitHubUserId;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
 import java.sql.Array;
@@ -85,6 +87,23 @@ public final class JdbcTopicReadRepository implements TopicReadRepository {
                         """,
                 Map.of("fields", fields),
                 this::toSummary
+        );
+    }
+
+    @Override
+    public List<OwnTopicSummary> findOwnTopics(GitHubUserId advisorId) {
+        return jdbcTemplate.query(
+                """
+                SELECT id, title
+                FROM topics
+                WHERE advisor_id = :advisorId
+                ORDER BY id
+                """,
+                Map.of("advisorId", advisorId.value()),
+                (rs, rowNum) -> new OwnTopicSummary(
+                        rs.getLong("id"),
+                        rs.getString("title")
+                )
         );
     }
 

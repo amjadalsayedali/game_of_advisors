@@ -23,6 +23,10 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 class TopicManagementServiceTest {
 
@@ -31,15 +35,18 @@ class TopicManagementServiceTest {
 
     private TestAdvisorProfileRepository advisorRepository;
     private TestTopicRepository topicRepository;
+    private TopicReadRepository topicReadRepository;
     private TopicManagementService service;
 
     @BeforeEach
     void setUp() {
         advisorRepository = new TestAdvisorProfileRepository();
-        topicRepository = new TestTopicRepository();
+        topicRepository = spy(new TestTopicRepository());
+        topicReadRepository = mock(TopicReadRepository.class);
 
         service = new TopicManagementService(
                 topicRepository,
+                topicReadRepository,
                 advisorRepository
         );
     }
@@ -349,40 +356,19 @@ class TopicManagementServiceTest {
     }
 
     @Test
-    @DisplayName("returns only topics owned by advisor")
+    @DisplayName("lists own topics without loading aggregates")
     void test_09() {
         // Arrange
-        TopicId ownTopicId = createExistingTopic();
-
-        GitHubUserId otherAdvisorId = new GitHubUserId(456L);
-
-        advisorRepository.save(new AdvisorProfile(
-                otherAdvisorId,
-                "Ada Lovelace",
-                "ada@example.org",
-                Set.of()
-        ));
-
-        service.createTopic(
-                otherAdvisorId,
-                new CreateTopicCommand(
-                        "Fremdes Thema",
-                        "",
-                        Set.of(),
-                        Set.of()
-                )
-        );
+        OwnTopicSummary ownTopic = new OwnTopicSummary(1L, "Alter Titel");
+        when(topicReadRepository.findOwnTopics(ADVISOR_ID))
+                .thenReturn(List.of(ownTopic));
 
         // Act
-        List<OwnTopicSummary> result =
-                service.findOwnTopics(ADVISOR_ID);
+        List<OwnTopicSummary> result = service.findOwnTopics(ADVISOR_ID);
 
         // Assert
-        assertThat(result)
-                .containsExactly(new OwnTopicSummary(
-                        ownTopicId.value(),
-                        "Alter Titel"
-                ));
+        assertThat(result).containsExactly(ownTopic);
+        verifyNoInteractions(topicRepository);
     }
 
     @Test
